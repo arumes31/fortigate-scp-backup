@@ -1,0 +1,53 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="420" viewBox="0 0 1200 420" role="img" aria-labelledby="title desc">
+  <title id="title">How FortiSafe works</title>
+  <desc id="desc">FortiSafe pulls each FortiGate configuration over SSH/SCP on a schedule, encrypts and retains it, and feeds the audit, diff and search, topology, and report views. Graylog is an optional second source for live state.</desc>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto">
+      <path d="M0 0L10 5L0 10z" fill="#b08d89"/>
+    </marker>
+  </defs>
+  <rect width="1200" height="420" rx="24" fill="#0b0505"/>
+  <rect x="0.5" y="0.5" width="1199" height="419" rx="24" fill="none" stroke="#5e3f3b"/>
+
+  <g font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace">
+    <text x="48" y="58" font-size="18" letter-spacing="3" fill="#b08d89">HOW IT WORKS</text>
+
+    <g id="source" transform="translate(48 96)">
+      <rect width="250" height="120" rx="12" fill="#191111" stroke="#5e3f3b"/>
+      <text x="22" y="48" font-size="24" font-weight="700" fill="#f0dfde">FortiGate</text>
+      <text x="22" y="84" font-size="20" fill="#d6b8b5">sys_config</text>
+    </g>
+    <g id="graylog" transform="translate(48 248)">
+      <rect width="250" height="120" rx="12" fill="#191111" stroke="#5e3f3b" stroke-dasharray="6 6"/>
+      <text x="22" y="48" font-size="24" font-weight="700" fill="#f0dfde">Graylog</text>
+      <text x="22" y="84" font-size="20" fill="#d6b8b5">optional logs</text>
+    </g>
+
+    <path d="M298 156H404" stroke="#b08d89" stroke-width="2" marker-end="url(#arrow)"/>
+    <text x="312" y="142" font-size="18" fill="#b08d89">SSH/SCP</text>
+    <path d="M298 308H360V250H404" fill="none" stroke="#b08d89" stroke-width="2" stroke-dasharray="6 6" marker-end="url(#arrow)"/>
+
+    <g id="core" transform="translate(410 96)">
+      <rect width="360" height="272" rx="12" fill="#191111" stroke="#ff8b7b" stroke-width="2"/>
+      <text x="24" y="48" font-size="26" font-weight="700" fill="#ff8b7b">&gt; FortiSafe</text>
+      <text x="24" y="98" font-size="20" fill="#f0dfde"><tspan fill="#ff8b7b">01</tspan> schedule (cron)</text>
+      <text x="24" y="136" font-size="20" fill="#f0dfde"><tspan fill="#ff8b7b">02</tspan> pull + verify host key</text>
+      <text x="24" y="174" font-size="20" fill="#f0dfde"><tspan fill="#ff8b7b">03</tspan> encrypt AES-256-GCM</text>
+      <text x="24" y="212" font-size="20" fill="#f0dfde"><tspan fill="#ff8b7b">04</tspan> keep last N copies</text>
+      <text x="24" y="250" font-size="20" fill="#f0dfde"><tspan fill="#ff8b7b">05</tspan> mail on failure</text>
+    </g>
+
+    <path d="M770 232H836" stroke="#b08d89" stroke-width="2" marker-end="url(#arrow)"/>
+
+    <g id="outputs" transform="translate(842 96)" font-size="20">
+      <rect width="310" height="56" rx="10" fill="#191111" stroke="#5e3f3b"/>
+      <text x="20" y="35" fill="#f0dfde"><tspan fill="#65d48a">■</tspan> Audit + live CVEs</text>
+      <rect y="72" width="310" height="56" rx="10" fill="#191111" stroke="#5e3f3b"/>
+      <text x="20" y="107" fill="#f0dfde"><tspan fill="#78b7ff">■</tspan> Diff + config search</text>
+      <rect y="144" width="310" height="56" rx="10" fill="#191111" stroke="#5e3f3b"/>
+      <text x="20" y="179" fill="#f0dfde"><tspan fill="#67d5e8">■</tspan> Network topology</text>
+      <rect y="216" width="310" height="56" rx="10" fill="#191111" stroke="#5e3f3b"/>
+      <text x="20" y="251" fill="#f0dfde"><tspan fill="#ffc36b">■</tspan> PDF reports</text>
+    </g>
+  </g>
+</svg>
