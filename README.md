@@ -1,166 +1,50 @@
 # FortiSafe
 
 <p align="center">
-  <img src="internal/web/static/logo.png" alt="FortiSafe Logo" width="240">
+  <img src="assets/readme/hero.svg" width="100%" alt="FortiSafe: scheduled, encrypted backups of every FortiGate config, then audit, diff, search and map them.">
 </p>
 
 <p align="center">
-  <strong>Secure, scheduled, self-contained backups for FortiGate firewalls.</strong>
-</p>
-
-<p align="center">
-  <a href="https://golang.org"><img src="https://img.shields.io/badge/Go-1.27.3+-00ADD8.svg?style=flat-square&logo=go" alt="Go Version"></a>
+  <a href="https://go.dev"><img src="https://img.shields.io/badge/Go-1.27.4+-00ADD8.svg?style=flat-square&logo=go" alt="Go Version"></a>
   <a href="https://github.com/arumes31/fortigate-scp-backup/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/arumes31/fortigate-scp-backup/ci.yml?branch=main&style=flat-square&logo=github" alt="CI Build Status"></a>
   <a href="https://github.com/arumes31/fortigate-scp-backup/pkgs/container/fortigate-scp-backup"><img src="https://img.shields.io/badge/Container-GHCR-blue?style=flat-square&logo=docker" alt="Docker Registry"></a>
   <a href="LICENSE"><img src="https://img.shields.io/github/license/arumes31/fortigate-scp-backup?style=flat-square" alt="License"></a>
 </p>
 
----
+<p align="center">
+  <a href="#-quick-start">Quick start</a> ·
+  <a href="#-features">Features</a> ·
+  <a href="#️-configuration-reference">Configuration</a> ·
+  <a href="#-modules--extensions">Extensions</a> ·
+  <a href="#️-development--building-from-source">Development</a>
+</p>
 
-## 📖 Overview
+<p align="center">
+  <img src="assets/readme/showcase.png" width="100%" alt="FortiSafe dashboard with fleet health, operations and storage cards, next to the audit page with compliance scores, a critical finding and a FortiOS upgrade path. Synthetic test data.">
+</p>
 
-**FortiSafe** is a web-based management tool and automation engine that backs up FortiGate firewall configurations securely over SSH/SCP. It compiles into a **single, fully static binary** that runs the web interface, the backup scheduler, and every extension's background worker as concurrent goroutines in one process — no external task queue, application server, or sidecar required.
+## 📖 What it is
 
-Point it at your firewalls, set a schedule, and FortiSafe pulls each configuration on a cron/interval basis, stores it encrypted at rest, keeps a configurable number of copies, and emails you when a run fails.
+**FortiSafe** backs up FortiGate firewall configurations over SSH/SCP. Point it at your firewalls and set a schedule: it pulls each configuration, stores it encrypted at rest, keeps a set number of copies, and emails you when a run fails.
 
-### Highlights
-* **Single-process model** — the web server, cron scheduler, and extension workers all run as lightweight goroutines inside one binary.
-* **Fully static & lightweight** — ships as a distroless container holding only the compiled binary and root CA certificates.
-* **No CGO required** — pure-Go drivers (e.g. `modernc.org/sqlite` for extensions) keep cross-compilation and container builds clean.
-* **Configured entirely by environment** — every setting is an environment variable; there are no config files to template.
-* **Same-origin by default** — the UI, styles, and self-hosted fonts are served from the app itself under a strict Content-Security-Policy; no external CDNs are contacted at runtime.
+Every saved configuration then feeds the rest of the app: a security audit with live CVE matching, side-by-side diffs, full-text search across the fleet, a network topology map, and PDF reports. Optional extensions add VPN bundle generation, policy tools, and change tickets from Graylog.
 
----
+<p align="center">
+  <img src="assets/readme/workflow.svg" width="100%" alt="How it works: FortiSafe pulls sys_config from each FortiGate over SSH/SCP on a schedule, verifies the host key, encrypts it with AES-256-GCM, keeps the last N copies and mails on failure. The backups feed the audit with live CVEs, diff and config search, network topology, and PDF reports. Graylog is an optional second source.">
+</p>
 
-## 🏗️ Process Architecture
+* **One process, one binary** — the web UI, the cron scheduler, and every extension worker run as goroutines in a single static Go binary. No task queue, application server, or sidecar.
+* **Small container** — a distroless image with only the binary and root CA certificates. No CGO (`modernc.org/sqlite` for extensions).
+* **Configured by environment** — every setting is an environment variable; there are no config files to template.
+* **Same-origin by default** — UI, styles, and fonts are served by the app under a strict Content-Security-Policy; no CDNs are contacted at runtime.
 
-```mermaid
-graph TD
-    User([User / Browser]) -->|HTTP / SSE| WebServer[Web Server / Chi Router]
-    Firewall[(FortiGate Firewall)] <-->|SSH / SCP| BackupEngine[Backup Engine]
-
-    subgraph FortiSafe ["FortiSafe Process"]
-        WebServer
-        Scheduler[Cron Scheduler] -->|Triggers| BackupEngine
-        BackupEngine -->|Save backups| FileSystem[(File System / backups/)]
-        BackupEngine -->|Log events| Postgres[(PostgreSQL DB)]
-        WebServer -->|Read/Write| Postgres
-
-        subgraph Extension ["fgt_adm_vpn_conf Extension"]
-            ExtRoutes[Extension Web Routes]
-            ExtWorker[Graylog Status Worker] -->|Status events| HookWise([HookWise Webhook])
-            ExtWorker -->|Read config| SQLite[(SQLite DB)]
-            ExtRoutes -->|Read/Write| SQLite
-        end
-
-        %% Cross-boundary edge kept outside the Extension subgraph so the Web
-        %% Server stays in the parent cluster instead of being drawn inside it.
-        WebServer -->|Mount routes| ExtRoutes
-    end
-
-    Graylog([Graylog Server]) <-->|API check| ExtWorker
-```
+FortiSafe needs a PostgreSQL database (bundled in the Compose files) and runs behind your own HTTPS reverse proxy.
 
 ---
 
-## ✨ Features
+## 🚀 Quick start
 
-- 🛡️ **Firewall Management**: Register and monitor multiple firewalls, each with its own credentials, SSH port, retention count, and backup schedule. Add them individually or in bulk via CSV.
-- ⏰ **Automated Scheduling**: Cron or interval-based backups, with staggered runs on startup to avoid traffic spikes. Trigger any backup on demand and test connectivity from the UI.
-- 🔐 **Hardened Security**:
-  - **AES-256-GCM at rest**: Mandatory authenticated encryption for every stored backup, firewall SSH password and admin TOTP secret, including startup migration of legacy plaintext data.
-  - **Persistent SSH identities**: Unknown FortiGate keys are learned on first use and stored in an application-managed OpenSSH `known_hosts` file. Changed keys require explicit acceptance in the firewall UI by default. Set `SSH_AUTO_ACCEPT_CHANGED_KEYS=true` to automatically accept, persist, and log changed keys, including HA failover and failback. Automatic acceptance also trusts unexpected replacement keys and does not protect against server impersonation through a changed key.
-  - **Local passwords hashed with bcrypt**, plus a forced password change on first login.
-  - **Session guard**: Signed sessions, 1 h idle and 12 h absolute timeouts, and X-Forwarded-For pinning.
-  - **Multi-factor auth**: Optional TOTP and RADIUS (PAP). The login screen surfaces a mobile-approval hint and allows up to 60 s for push/MFA prompts. Access-Accepts must carry a valid Message-Authenticator (RFC 3579).
-  - **Brute-force lockout**: Per-IP + username rate limiting with a configurable lockout window.
-- 🔎 **Configuration Search**: Full-text, wildcard search across the newest saved configuration of every firewall, with a built-in library of example queries (hostnames, policies, VPN, admin/security review, and more).
-- 🧾 **Configuration Change Sessions**: The optional `fgt_conftail` extension groups Graylog configuration events by registered firewall and exact administrator, then opens one Hookwise ticket after that administrator has stopped editing the firewall.
-- 📊 **Dashboard & Activity Log**: At-a-glance health summary, failing-firewall shortlist, a **Graylog logging-issues** card (VPN devices whose logging is offline / errored / unconfigured, surfaced from the FGT ADM VPN Config module), a **blocked switch-ports** card (today's STP/BPDU/loop-/root-guard blocks across all firewalls, narrowed to the current calendar day and cleared automatically once a port recovers), with per-port **Check** / **Check All** buttons to re-verify live over SSH on demand (requires `FGT_DIAG_SSH_ENABLED`), and an audited activity trail with optional age-based pruning.
-- 📡 **Real-time Updates**: Live status propagation to the UI via Server-Sent Events (SSE).
-- 🔍 **Security Auditing & Insights**:
-  - **Instant, cached audits**: The audit page renders immediately; per-firewall results are computed asynchronously, cached in SQLite, and pre-warmed right after each successful backup. A per-firewall "re-check" recomputes on demand.
-  - **~30 curated hardening checks** based on the Fortinet hardening guide and community best practices: admin access (2FA, trusted hosts, default account, idle timeout, maintainer account), protocol hygiene (Telnet, SSHv1, weak TLS, static ciphers), SSL-VPN exposure (default port, source restriction, TLS floor), SNMP default communities, USB auto-install, NTP, remote logging, any/any/ALL policies, and more.
-  - **Exact config context**: Every finding points at the exact configuration block — the detected line ±3 lines with the block ending, rendered with a highlighted line and gutter numbers.
-  - **Shadow Rule Finder**: Identifies firewall policies shadowed or blocked by preceding rules.
-  - **Weak Crypto Policy Flags**: Scans IPsec VPN configurations for weak encryption/integrity settings (DES, 3DES, MD5, weak DH groups) and global outdated TLS settings.
-  - **Security Fabric Audit**: Flags missing Fortinet Security Fabric (CSF) setups.
-  - **CVE Correlation & Upgrade Paths**: Matches the detected FortiOS version against a **live, auto-updating CVE database** (NVD CPE search + CISA Known Exploited Vulnerabilities) — see [Security Auditing (Live CVE Database)](#security-auditing-live-cve-database) — falling back to a small bundled offline list (e.g. CVE-2022-42475, CVE-2023-27997, CVE-2024-21762, CVE-2024-55591) until the first live refresh succeeds. Computes correct train-by-train upgrade paths (never a downgrade; up-to-date versions are reported as such).
-  - **Compliance Scoring**: Derives PCI-DSS, CIS Benchmark, and HIPAA scores from the structured check results.
-  - **Change Tickets & Exemptions**: Link configuration runs to change tickets, and log approved security exemptions (matched by stable finding keys, so dynamic finding texts stay exempt).
-- 🗺️ **Interactive Network Topology** (dedicated page): A D3-powered, CDN-free collapsible tree with a **mirrored layout** — WAN uplinks and IPsec/SSL-VPN tunnels fan out to the *left* of a central Internet node, while the FortiGate, its FortiSwitch stack, VLANs, ports, and client devices grow to the *right*. Pan/zoom, search, filters, a right-click context menu, and:
-  - **Device faceplates**: Clicking the firewall or a switch slides in an auto-generated schematic front panel with per-port coloring (WAN / FortiLink / VLAN parent / IP configured), a **VLAN color legend**, and per-port details.
-  - **Maximize view**: A one-click ⛶ button (and `Esc`) hides all page chrome so the canvas fills the viewport.
-  - **Debug popup**: A 🐞 button lists every query the page has made this load (topology + device data, manual refreshes, per-port diagnostics) with status, timing, and the raw response — for troubleshooting without opening browser devtools.
-  - **Public share links**: Generate revocable, optionally expiring token URLs that expose a single firewall's topology read-only without login (firmware version and VPN remote gateways are redacted).
-  - **Live device & state overlay** (optional `graylog_device_data` extension) — derived purely from **config backups + Graylog logs**, with *no REST API and no SSH connection to the firewall*. For firewalls with managed FortiSwitches it adds, refreshed hourly (or on demand):
-    - **Client devices** under their switch/VLAN with MAC, IP, and an OS/vendor **fingerprint**; devices sharing a MAC/IP are highlighted;
-    - **Device → switch-port pinning** derived from FortiSwitch MAC-table events (add / move / delete) and NAC device events, with per-switch sighting analysis so a client is pinned to its true access port — never the uplink ports its frames transit;
-    - **Automatic switch-tree detection**: switch↔switch wiring from the config's auto-ISL trunk bindings plus STP events — FortiSwitch names inter-switch trunks after the peer's serial, and a trunk's STP *root* role marks it as the uplink, orienting the tree (including access→access chains and dual-homed uplinks to an MC-LAG core pair, whose LAG legs come from trunk-membership events);
-    - **Wireless clients** linked to their AP and SSID, with signal strength;
-    - **Port link up/down** and **FortiSwitch STP / loop / root-guard** state — blocked ports blink orange on faceplates and mark their switch and interlinks;
-    - **VPN tunnel up/down** and **HA member/role** status;
-    - **MC-LAG ICL** peer detection between core switches.
-  - **"Live" refresh button**: temporarily polls Graylog every ~minute (auto-stops after 10 min) with an automatically narrowed search window, for near-real-time device data while you watch.
-- 🌐 **Bilingual UI (EN/DE)**: English by default, one-click toggle to German — including localized audit findings and upgrade paths.
-- ✉️ **SMTP Alerts**: Failure notifications with STARTTLS enforced (plaintext delivery is refused).
-- 🔌 **Modular Extension System**: A clean loader mounts self-contained extensions (such as the FGT ADM VPN configuration module) with their own routes, storage, and background workers.
-- 📄 **Automatic Firewall Reports**: The **Reports / Berichte** tab generates forwarding/exposure, technical configuration, and Graylog traffic/security reports. Per-firewall profiles control content, filters, charts, branding, language, and optional schedules. Download PDF, HTML, CSV, JSON, or XML; only the latest successful set is retained, encrypted at rest. Each set identifies its backup, captured settings, observation window, and coverage. See [Reports and Graylog observations](runbooks/reports.md).
-- 🖥️ **Terminal-style Web UI**: A full-width, keyboard-accessible interface with a self-hosted monospace typeface — no external fonts or scripts.
-
----
-
-## 🗺️ Network Topology
-
-The topology page renders a live map of each site **entirely from the two data sources FortiSafe already has — the config backup and Graylog logs.** It never opens an SSH session or calls the FortiGate REST API. The structure (interfaces, VLANs, FortiSwitches, ports, VPN definitions, HA, FortiAPs) is parsed from the latest backup; the runtime overlay (device→port pinning, link/STP state, tunnel and HA up/down, wireless associations) comes from the `graylog_device_data` extension.
-
-```mermaid
-graph LR
-    Peers([Remote VPN peers]):::ext
-
-    %% Internet-facing branches render to the LEFT of the Internet node
-    WAN["🌎 WAN uplinks<br/>wan1 · wan2"]:::cfg
-    VPN["🔒 IPsec / SSL-VPN tunnels<br/><i>up ▲ / down ▼</i>"]:::live
-    NET(["🌐 Internet"]):::ext
-
-    Peers --- VPN
-    WAN --> NET
-    VPN --> NET
-    NET --> FGT
-
-    FGT["🛡️ FortiGate<br/><i>HA-cluster aware</i>"]:::cfg
-    HA["⇄ HA members<br/>primary · secondary"]:::live
-    APG["📶 FortiAPs"]:::cfg
-    WCL["Wireless clients<br/>SSID · AP · signal"]:::live
-    VLAN["VLANs<br/><i>color-coded</i>"]:::cfg
-    CORE["FortiSwitch — core"]:::cfg
-    CORE2["FortiSwitch — core peer"]:::cfg
-    ACC["FortiSwitch — access"]:::cfg
-    PORT["Ports<br/><i>link ▲/▼ · STP / guard</i>"]:::live
-    DEV["Client devices<br/>MAC · IP · VLAN · fingerprint"]:::live
-
-    FGT --> HA
-    FGT --> APG
-    APG --> WCL
-    FGT --> VLAN
-    FGT --> CORE
-    CORE -. "MC-LAG ICL" .- CORE2
-    CORE --> ACC
-    ACC --> PORT
-    PORT --> DEV
-
-    classDef cfg fill:#0b3d5c,stroke:#22d3ee,color:#e6f6ff;
-    classDef live fill:#4a3410,stroke:#f0b429,color:#fff6e0;
-    classDef ext fill:#2b2b2b,stroke:#888,color:#eeeeee;
-```
-
-> **Legend** — 🟦 **blue** nodes are parsed from the **config backup**; 🟧 **amber** nodes are the **live Graylog overlay** (device pinning, link/STP state, VPN & HA up/down, wireless associations). Enable the overlay with `EXT_GRAYLOG_DEVICE_DATA=true` plus `GRAYLOG_URL` / `GRAYLOG_TOKEN`.
-
-Each Graylog signal has its own tunable query template (`%s` is expanded to the firewall's Graylog `source`, resolved from the FGT ADM VPN Config module so HA clusters match **both** member hostnames). See the [extension configuration](#extension-graylog-device-data-topology-overlay) below.
-
----
-
-## 📋 Prerequisites
+### 1. Prepare the FortiGate
 
 1. **FortiGate SSH & SCP Access** — enable SCP backups on the target FortiGate:
    ```txt
@@ -206,13 +90,12 @@ Each Graylog signal has its own tunable query template (`%s` is expanded to the 
    ```
 3. **PostgreSQL** — a reachable PostgreSQL database for the main store. The bundled Compose files include one; point `PG_*` at your own if you already run Postgres.
 
----
 
-## 🚀 Installation & Deployment
+### 2. Deploy
 
 FortiSafe is distributed as a container image on the GitHub Container Registry (GHCR). It listens on port **8521** and persists to `./backups` and `./data` by default.
 
-### Option 1 — Run the pre-built image from GHCR (recommended)
+#### Option 1 — Run the pre-built image from GHCR (recommended)
 
 Use a release image by immutable digest (shown on the package/release page):
 ```bash
@@ -269,7 +152,7 @@ The runtime image uses UID/GID `65532`, a read-only root filesystem, no Linux ca
 
 Published tags remain convenient discovery aliases, but deployments should record and use the corresponding immutable digest. See [`docker-compose.ghcr.yml`](docker-compose.ghcr.yml) for the hardened example.
 
-### Option 2 — Build and run locally
+#### Option 2 — Build and run locally
 
 [`docker-compose.yml`](docker-compose.yml) compiles the static binary inside a multi-stage Docker build and starts it alongside PostgreSQL:
 Create the same seven secret files, prepare `./backups` and `./data` for UID/GID `65532:65532` with the commands in Option 1, and configure the same-host HTTPS reverse proxy before starting it. This Compose file also exposes the application only on `127.0.0.1:8521`.
@@ -280,7 +163,7 @@ docker compose up -d
 > [!NOTE]
 > By default the application maps the local `./backups` and `./data` directories for persistent storage.
 
-### First login
+### 3. First login
 
 On a new database, FortiSafe creates the `admin` account with the value from `BOOTSTRAP_ADMIN_PASSWORD` or `BOOTSTRAP_ADMIN_PASSWORD_FILE`. There is no shared default password. The bootstrap value is ignored once the account exists and can then be cleared (the Compose secret file must still exist) after recording a tested recovery procedure.
 
@@ -314,6 +197,103 @@ or changing the password revokes every outstanding session of that user, so a
 copied session cookie stops working immediately. A freshly bootstrapped
 `admin` can only reach the password-change page until the bootstrap password
 has been replaced.
+
+---
+
+## ✨ Features
+
+- 🛡️ **Firewall Management**: Register and monitor multiple firewalls, each with its own credentials, SSH port, retention count, and backup schedule. Add them individually or in bulk via CSV.
+- ⏰ **Automated Scheduling**: Cron or interval-based backups, with staggered runs on startup to avoid traffic spikes. Trigger any backup on demand and test connectivity from the UI.
+- 🔐 **Hardened Security**:
+  - **AES-256-GCM at rest**: Mandatory authenticated encryption for every stored backup, firewall SSH password and admin TOTP secret, including startup migration of legacy plaintext data.
+  - **Persistent SSH identities**: Unknown FortiGate keys are learned on first use and stored in an application-managed OpenSSH `known_hosts` file. Changed keys require explicit acceptance in the firewall UI by default. Set `SSH_AUTO_ACCEPT_CHANGED_KEYS=true` to automatically accept, persist, and log changed keys, including HA failover and failback. Automatic acceptance also trusts unexpected replacement keys and does not protect against server impersonation through a changed key.
+  - **Local passwords hashed with bcrypt**, plus a forced password change on first login.
+  - **Session guard**: Signed sessions, 1 h idle and 12 h absolute timeouts, and X-Forwarded-For pinning.
+  - **Multi-factor auth**: Optional TOTP and RADIUS (PAP). The login screen surfaces a mobile-approval hint and allows up to 60 s for push/MFA prompts. Access-Accepts must carry a valid Message-Authenticator (RFC 3579).
+  - **Brute-force lockout**: Per-IP + username rate limiting with a configurable lockout window.
+- 🔎 **Configuration Search**: Full-text, wildcard search across the newest saved configuration of every firewall, with a built-in library of example queries (hostnames, policies, VPN, admin/security review, and more).
+- 🧾 **Configuration Change Sessions**: The optional `fgt_conftail` extension groups Graylog configuration events by registered firewall and exact administrator, then opens one Hookwise ticket after that administrator has stopped editing the firewall.
+- 📊 **Dashboard & Activity Log**: At-a-glance health summary, failing-firewall shortlist, a **Graylog logging-issues** card (VPN devices whose logging is offline / errored / unconfigured, surfaced from the FGT ADM VPN Config module), a **blocked switch-ports** card (today's STP/BPDU/loop-/root-guard blocks across all firewalls, narrowed to the current calendar day and cleared automatically once a port recovers), with per-port **Check** / **Check All** buttons to re-verify live over SSH on demand (requires `FGT_DIAG_SSH_ENABLED`), and an audited activity trail with optional age-based pruning.
+- 📡 **Real-time Updates**: Live status propagation to the UI via Server-Sent Events (SSE).
+- 🔍 **Security Auditing & Insights**:
+  - **Instant, cached audits**: The audit page renders immediately; per-firewall results are computed asynchronously, cached in SQLite, and pre-warmed right after each successful backup. A per-firewall "re-check" recomputes on demand.
+  - **About 50 curated hardening checks** based on the Fortinet hardening guide and community best practices: admin access (2FA, trusted hosts, default account, idle timeout, maintainer account), protocol hygiene (Telnet, SSHv1, weak TLS, static ciphers), SSL-VPN exposure (default port, source restriction, TLS floor), SNMP default communities, USB auto-install, NTP, remote logging, any/any/ALL policies, and more.
+  - **Exact config context**: Every finding points at the exact configuration block — the detected line ±3 lines with the block ending, rendered with a highlighted line and gutter numbers.
+  - **Shadow Rule Finder**: Identifies firewall policies shadowed or blocked by preceding rules.
+  - **Weak Crypto Policy Flags**: Scans IPsec VPN configurations for weak encryption/integrity settings (DES, 3DES, MD5, weak DH groups) and global outdated TLS settings.
+  - **Security Fabric Audit**: Flags missing Fortinet Security Fabric (CSF) setups.
+  - **CVE Correlation & Upgrade Paths**: Matches the detected FortiOS version against a **live CVE database** (NVD CPE search + CISA Known Exploited Vulnerabilities), refreshed with the audit page's "Refresh now" button or automatically when `CVE_AUTOUPDATE=true` (off by default) — see [Security Auditing (Live CVE Database)](#security-auditing-live-cve-database) — falling back to a small bundled offline list (e.g. CVE-2022-42475, CVE-2023-27997, CVE-2024-21762, CVE-2024-55591) until the first live refresh succeeds. Computes correct train-by-train upgrade paths (never a downgrade; up-to-date versions are reported as such).
+  - **Compliance Scoring**: Derives PCI-DSS, CIS Benchmark, and HIPAA scores from the structured check results.
+  - **Change Tickets & Exemptions**: Link configuration runs to change tickets, and log approved security exemptions (matched by stable finding keys, so dynamic finding texts stay exempt).
+- 🗺️ **Interactive Network Topology** (dedicated page): A D3-powered, CDN-free collapsible tree with a **mirrored layout** — WAN uplinks and IPsec/SSL-VPN tunnels fan out to the *left* of a central Internet node, while the FortiGate, its FortiSwitch stack, VLANs, ports, and client devices grow to the *right*. Pan/zoom, search, filters, a right-click context menu, and:
+  - **Device faceplates**: Clicking the firewall or a switch slides in an auto-generated schematic front panel with per-port coloring (WAN / FortiLink / VLAN parent / IP configured), a **VLAN color legend**, and per-port details.
+  - **Maximize view**: A one-click ⛶ button (and `Esc`) hides all page chrome so the canvas fills the viewport.
+  - **Debug popup**: A 🐞 button lists every query the page has made this load (topology + device data, manual refreshes, per-port diagnostics) with status, timing, and the raw response — for troubleshooting without opening browser devtools.
+  - **Public share links**: Generate revocable, optionally expiring token URLs that expose a single firewall's topology read-only without login (firmware version and VPN remote gateways are redacted).
+  - **Live device & state overlay** (optional `graylog_device_data` extension) — derived purely from **config backups + Graylog logs**, with *no REST API and no SSH connection to the firewall* (the separate, opt-in [live SSH diagnostics](#extension-live-ssh-diagnostics-topology) do connect over SSH). For firewalls with managed FortiSwitches it adds, refreshed hourly (or on demand):
+    - **Client devices** under their switch/VLAN with MAC, IP, and an OS/vendor **fingerprint**; devices sharing a MAC/IP are highlighted;
+    - **Device → switch-port pinning** derived from FortiSwitch MAC-table events (add / move / delete) and NAC device events, with per-switch sighting analysis so a client is pinned to its true access port — never the uplink ports its frames transit;
+    - **Automatic switch-tree detection**: switch↔switch wiring from the config's auto-ISL trunk bindings plus STP events — FortiSwitch names inter-switch trunks after the peer's serial, and a trunk's STP *root* role marks it as the uplink, orienting the tree (including access→access chains and dual-homed uplinks to an MC-LAG core pair, whose LAG legs come from trunk-membership events);
+    - **Wireless clients** linked to their AP and SSID, with signal strength;
+    - **Port link up/down** and **FortiSwitch STP / loop / root-guard** state — blocked ports blink orange on faceplates and mark their switch and interlinks;
+    - **VPN tunnel up/down** and **HA member/role** status;
+    - **MC-LAG ICL** peer detection between core switches.
+  - **"Live" refresh button**: temporarily polls Graylog every ~minute (auto-stops after 10 min) with an automatically narrowed search window, for near-real-time device data while you watch.
+- 🌐 **Bilingual UI (EN/DE)**: English by default, one-click toggle to German — including localized audit findings and upgrade paths.
+- ✉️ **SMTP Alerts**: Failure notifications with STARTTLS enforced (plaintext delivery is refused).
+- 🔌 **Modular Extension System**: A clean loader mounts self-contained extensions (such as the FGT ADM VPN configuration module) with their own routes, storage, and background workers.
+- 📄 **Automatic Firewall Reports**: The **Reports / Berichte** tab generates forwarding/exposure, technical configuration, and Graylog traffic/security reports. Per-firewall profiles control content, filters, charts, branding, language, and optional schedules. Download PDF, HTML, CSV, JSON, or XML; only the latest successful set is retained, encrypted at rest. Each set identifies its backup, captured settings, observation window, and coverage. See [Reports and Graylog observations](runbooks/reports.md).
+- 🖥️ **Terminal-style Web UI**: A full-width, keyboard-accessible interface with a self-hosted monospace typeface — no external fonts or scripts.
+
+---
+
+## 🗺️ Network Topology
+
+The topology page renders a live map of each site **entirely from the two data sources FortiSafe already has — the config backup and Graylog logs.** It never calls the FortiGate REST API, and by default never opens an SSH session; only the opt-in [live SSH diagnostics](#extension-live-ssh-diagnostics-topology) (`FGT_DIAG_SSH_ENABLED=true`) connect to the firewall, in the background and when the topology page is opened. The structure (interfaces, VLANs, FortiSwitches, ports, VPN definitions, HA, FortiAPs) is parsed from the latest backup; the runtime overlay (device→port pinning, link/STP state, tunnel and HA up/down, wireless associations) comes from the `graylog_device_data` extension.
+
+```mermaid
+graph LR
+    Peers([Remote VPN peers]):::ext
+
+    %% Internet-facing branches render to the LEFT of the Internet node
+    WAN["🌎 WAN uplinks<br/>wan1 · wan2"]:::cfg
+    VPN["🔒 IPsec / SSL-VPN tunnels<br/><i>up ▲ / down ▼</i>"]:::live
+    NET(["🌐 Internet"]):::ext
+
+    Peers --- VPN
+    WAN --> NET
+    VPN --> NET
+    NET --> FGT
+
+    FGT["🛡️ FortiGate<br/><i>HA-cluster aware</i>"]:::cfg
+    HA["⇄ HA members<br/>primary · secondary"]:::live
+    APG["📶 FortiAPs"]:::cfg
+    WCL["Wireless clients<br/>SSID · AP · signal"]:::live
+    VLAN["VLANs<br/><i>color-coded</i>"]:::cfg
+    CORE["FortiSwitch — core"]:::cfg
+    CORE2["FortiSwitch — core peer"]:::cfg
+    ACC["FortiSwitch — access"]:::cfg
+    PORT["Ports<br/><i>link ▲/▼ · STP / guard</i>"]:::live
+    DEV["Client devices<br/>MAC · IP · VLAN · fingerprint"]:::live
+
+    FGT --> HA
+    FGT --> APG
+    APG --> WCL
+    FGT --> VLAN
+    FGT --> CORE
+    CORE -. "MC-LAG ICL" .- CORE2
+    CORE --> ACC
+    ACC --> PORT
+    PORT --> DEV
+
+    classDef cfg fill:#0b3d5c,stroke:#22d3ee,color:#e6f6ff;
+    classDef live fill:#4a3410,stroke:#f0b429,color:#fff6e0;
+    classDef ext fill:#2b2b2b,stroke:#888,color:#eeeeee;
+```
+
+> **Legend** — 🟦 **blue** nodes are parsed from the **config backup**; 🟧 **amber** nodes are the **live Graylog overlay** (device pinning, link/STP state, VPN & HA up/down, wireless associations). Enable the overlay with `EXT_GRAYLOG_DEVICE_DATA=true` plus `GRAYLOG_URL` / `GRAYLOG_TOKEN`.
+
+Each Graylog signal has its own tunable query template (`%s` is expanded to the firewall's Graylog `source`, resolved from the FGT ADM VPN Config module so HA clusters match **both** member hostnames). See the [extension configuration](#extension-graylog-device-data-topology-overlay) below.
 
 ---
 
@@ -468,7 +448,7 @@ The audit page's CVE correlation is backed by a live dataset (NVD CPE search + C
 
 ### Extension: Graylog Device Data (Topology Overlay)
 
-Powers the live device & state overlay on the [topology page](#-network-topology). Requires `GRAYLOG_URL` / `GRAYLOG_TOKEN` (above). Each signal is a separate query template; `%s` is expanded to the firewall's Graylog `source` (resolved from the FGT ADM VPN Config module, so HA clusters match both member hostnames).
+Powers the live device & state overlay on the [topology page](#️-network-topology). Requires `GRAYLOG_URL` / `GRAYLOG_TOKEN` (above). Each signal is a separate query template; `%s` is expanded to the firewall's Graylog `source` (resolved from the FGT ADM VPN Config module, so HA clusters match both member hostnames).
 
 | Variable | Default Value | Description |
 | :--- | :--- | :--- |
@@ -592,7 +572,7 @@ An optional module (`EXT_FGT_CONFCONV=true`) for restructuring a firewall's conf
 
 ## 🛠️ Development & Building from Source
 
-Requires **Go 1.27.3+**. Because the application embeds its static assets and timezone data, CGO is disabled — you can build a native binary without a C toolchain:
+Requires **Go 1.27.4+**. Because the application embeds its static assets and timezone data, CGO is disabled — you can build a native binary without a C toolchain:
 
 ```bash
 CGO_ENABLED=0 go build -ldflags="-s -w" -o fortisafe ./cmd/fortisafe
