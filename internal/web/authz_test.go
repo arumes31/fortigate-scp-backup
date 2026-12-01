@@ -83,6 +83,8 @@ func TestViewerRoleIsReadOnly(t *testing.T) {
 		{http.MethodPost, "/delete/7", true},
 		{http.MethodPost, "/ssh_host_key/accept/7", true},
 		{http.MethodPost, "/topology/share", true},
+		{http.MethodGet, "/topology/shares", true},
+		{http.MethodGet, "/topology/shared/0123abcd", false},
 		{http.MethodPost, "/fgt-adm-vpn-conf/add", true},
 		{http.MethodGet, "/download_bundle", true},
 		{http.MethodGet, "/download/7/file.conf", true},
