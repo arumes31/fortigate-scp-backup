@@ -13,13 +13,16 @@ var viewerUnsafeAllowed = map[string]bool{"/logout": true, "/lang": true}
 
 // viewerDeniedReadPrefixes are read-only routes that still hand out raw
 // configuration content or secrets (decrypted backups, config diffs, VPN
-// PSK exports and generated bundles), so viewers cannot use them.
+// PSK exports and generated bundles), so viewers cannot use them. Topology
+// share tokens are public bearer links that outlive the viewer's own access.
 var viewerDeniedReadPrefixes = []string{
 	"/download_bundle",
 	"/download/",
 	"/fgt-adm-vpn-conf/export",
 	"/fgt-adm-vpn-conf/generate_single/",
 	"/fgt-confgen/load_firewall_config",
+	// Share tokens are public bearer links that would outlive the viewer's access.
+	"/topology/shares",
 }
 
 // enforceRoles applies the read-only viewer role server-side. Admin and
