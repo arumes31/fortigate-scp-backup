@@ -99,6 +99,9 @@ func (s *Server) mcpHandler() http.Handler {
 		mcpActionTool(s, srv, "refresh_licenses", "Re-read license and entitlement data from one firewall over SSH in the background; read it with list_licenses afterwards.", s.mcpRefreshLicenses)
 		mcpActionTool(s, srv, "refresh_ipam", "Recompute the fleet IPAM snapshot used by find_ip in the background.", s.mcpRefreshIPAM)
 	}
+	if s.mcpGraylogEnabled() {
+		s.mcpRegisterGraylogTools(srv)
+	}
 	mcpTool(s, srv, "find_ip", "Find where an IP address or subnet is used across the fleet (interfaces, routes, DHCP scopes, address objects). Query is an IP, a CIDR, or a name fragment.", s.mcpFindIP)
 
 	// Stateless JSON keeps the endpoint a plain request/response POST. The
