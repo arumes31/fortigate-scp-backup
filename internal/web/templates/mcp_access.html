@@ -33,7 +33,7 @@
 codex mcp add fortisafe --url {{.Endpoint}} --bearer-token-env-var FORTISAFE_MCP_TOKEN</code></pre>
             <button class="btn btn-sm" type="button" data-copy-target="mcp-cmd-codex" data-copy-feedback="mcp-cmd-codex-feedback" data-copy-success="{{L .Base.Lang "Command copied"}}">{{L .Base.Lang "Copy"}}</button>
             <span id="mcp-cmd-codex-feedback" class="muted" data-feedback></span>
-            <p class="muted">{{L .Base.Lang "Or add this to ~/.codex/config.toml:"}}</p>
+            <p class="muted">{{L .Base.Lang "Codex stores only the variable name: set the variable in every shell that starts Codex, for example in your shell profile. Or add this to ~/.codex/config.toml:"}}</p>
             <pre><code>[mcp_servers.fortisafe]
 url = "{{.Endpoint}}"
 bearer_token_env_var = "FORTISAFE_MCP_TOKEN"</code></pre></li>
@@ -50,7 +50,7 @@ bearer_token_env_var = "FORTISAFE_MCP_TOKEN"</code></pre></li>
             <button class="btn btn-sm" type="button" data-copy-target="mcp-cmd-entra" data-copy-feedback="mcp-cmd-entra-feedback" data-copy-success="{{L .Base.Lang "Command copied"}}">{{L .Base.Lang "Copy"}}</button>
             <span id="mcp-cmd-entra-feedback" class="muted" data-feedback></span></li>
         <li>{{L .Base.Lang "Run /mcp in Claude Code, select fortisafe and sign in with your Microsoft account in the browser."}}</li>
-        <li>{{L .Base.Lang "Codex: add the server with the client ID; the sign-in opens in the browser."}}
+        <li>{{L .Base.Lang "Codex: add the server with the client ID. If the browser sign-in does not open, run: codex mcp login fortisafe"}}
             <pre><code id="mcp-cmd-codex-entra">codex mcp add fortisafe --url {{.Endpoint}} --oauth-client-id {{.EntraClientID}}</code></pre>
             <button class="btn btn-sm" type="button" data-copy-target="mcp-cmd-codex-entra" data-copy-feedback="mcp-cmd-codex-entra-feedback" data-copy-success="{{L .Base.Lang "Command copied"}}">{{L .Base.Lang "Copy"}}</button>
             <span id="mcp-cmd-codex-entra-feedback" class="muted" data-feedback></span></li>
