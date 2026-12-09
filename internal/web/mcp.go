@@ -92,11 +92,13 @@ func (s *Server) mcpHandler() http.Handler {
 	mcpTool(s, srv, "compare_backups", "Diff two configuration backups of one firewall. Returns only added and removed lines; encrypted secrets are redacted.", s.mcpCompareBackups)
 	mcpTool(s, srv, "list_backup_errors", "List firewalls whose last backup failed, with the failure reason.", s.mcpListBackupErrors)
 	mcpTool(s, srv, "list_licenses", "FortiGuard license and entitlement expiry per firewall, with serial, model and firmware version.", s.mcpListLicenses)
-	mcpActionTool(s, srv, "trigger_backup", "Start a configuration backup of one firewall now. The backup runs in the background; check list_firewalls or list_backups afterwards.", s.mcpTriggerBackup)
-	mcpActionTool(s, srv, "retry_failed_backups", "Start a new backup for every firewall whose last backup failed.", s.mcpRetryFailedBackups)
-	mcpActionTool(s, srv, "test_connection", "Test the SSH connection and credentials to one firewall and report the result.", s.mcpTestConnection)
-	mcpActionTool(s, srv, "refresh_licenses", "Re-read license and entitlement data from one firewall over SSH in the background; read it with list_licenses afterwards.", s.mcpRefreshLicenses)
-	mcpActionTool(s, srv, "refresh_ipam", "Recompute the fleet IPAM snapshot used by find_ip in the background.", s.mcpRefreshIPAM)
+	if s.cfg.MCPWriteTools {
+		mcpActionTool(s, srv, "trigger_backup", "Start a configuration backup of one firewall now. The backup runs in the background; check list_firewalls or list_backups afterwards.", s.mcpTriggerBackup)
+		mcpActionTool(s, srv, "retry_failed_backups", "Start a new backup for every firewall whose last backup failed.", s.mcpRetryFailedBackups)
+		mcpActionTool(s, srv, "test_connection", "Test the SSH connection and credentials to one firewall and report the result.", s.mcpTestConnection)
+		mcpActionTool(s, srv, "refresh_licenses", "Re-read license and entitlement data from one firewall over SSH in the background; read it with list_licenses afterwards.", s.mcpRefreshLicenses)
+		mcpActionTool(s, srv, "refresh_ipam", "Recompute the fleet IPAM snapshot used by find_ip in the background.", s.mcpRefreshIPAM)
+	}
 	mcpTool(s, srv, "find_ip", "Find where an IP address or subnet is used across the fleet (interfaces, routes, DHCP scopes, address objects). Query is an IP, a CIDR, or a name fragment.", s.mcpFindIP)
 
 	// Stateless JSON keeps the endpoint a plain request/response POST. The

@@ -19,6 +19,7 @@ func Localize(lang, english string, args ...any) string {
 }
 
 var germanPageText = map[string]string{
+	"FortiSafe offers its fleet data to AI clients through the Model Context Protocol (MCP). Access is read-only. Every tool call is recorded in the activity log under your name.": "FortiSafe stellt seine Flottendaten KI-Clients über das Model Context Protocol (MCP) bereit. Der Zugriff ist nur lesend. Jeder Tool-Aufruf wird unter Ihrem Namen im Aktivitätsprotokoll erfasst.",
 	"MCP access": "MCP-Zugang",
 	"Your new token. Copy it now: it is not shown again.": "Ihr neues Token. Jetzt kopieren: Es wird nicht erneut angezeigt.",
 	"Token copied":         "Token kopiert",

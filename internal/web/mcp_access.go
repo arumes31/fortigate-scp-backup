@@ -98,6 +98,7 @@ type mcpAccessData struct {
 	ShowOwner     bool // admins see and can revoke every user's tokens
 	Endpoint      string
 	Entra         bool
+	WriteTools    bool
 	EntraClientID string
 	EntraScope    string
 }
@@ -120,7 +121,7 @@ func (s *Server) handleMCPAccess(w http.ResponseWriter, r *http.Request) {
 	user := s.sess.User(r)
 	data := mcpAccessData{
 		Base: s.base(r, "MCP access", "mcp"), ShowOwner: user.Role == models.RoleAdmin,
-		Endpoint: s.mcpEndpoint(r), Entra: s.mcpEntraConfigured(),
+		Endpoint: s.mcpEndpoint(r), Entra: s.mcpEntraConfigured(), WriteTools: s.cfg.MCPWriteTools,
 		EntraClientID: s.cfg.MCPEntraClientID, EntraScope: s.mcpEntraScopeURI(),
 	}
 	if r.Method == http.MethodPost {

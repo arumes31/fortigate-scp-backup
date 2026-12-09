@@ -388,6 +388,7 @@ Mail delivery requires STARTTLS and selects `AUTH PLAIN` or `AUTH LOGIN` from th
 | Variable | Default Value | Description |
 | :--- | :--- | :--- |
 | `MCP_ENABLED` | `false` | Serve the MCP endpoint at `/mcp` and show the **MCP access** page, where each operator creates personal tokens and finds the setup guide. |
+| `MCP_WRITE_TOOLS` | `true` | Offer the action tools (`trigger_backup`, `retry_failed_backups`, `test_connection`, `refresh_licenses`, `refresh_ipam`). Set `false` to make MCP strictly read-only. |
 | `MCP_ALLOWED_CIDRS` | *(Unset)* | Comma-separated CIDRs/IPs allowed to call `/mcp` (client IP resolved like the login limiter). |
 | `MCP_PUBLIC_URL` | *(Unset)* | External `https://` base URL of this instance (no path). Shown in the setup guide; required for Entra sign-in. |
 | `MCP_ENTRA_TENANT_ID` | *(Unset)* | Microsoft Entra tenant GUID. With `MCP_ENTRA_CLIENT_ID`, enables OAuth sign-in with the Entra user. |
@@ -514,7 +515,7 @@ Requires `GRAYLOG_URL` / `GRAYLOG_TOKEN` (above) — the analysis runs as server
 
 ## 🤖 MCP Server
 
-FortiSafe ships a built-in [Model Context Protocol](https://modelcontextprotocol.io) server (Streamable HTTP, stateless) so AI clients can query the fleet. Set `MCP_ENABLED=true` to turn it on. Tools read fleet data or start safe operations (backup, connection test, data refresh); none can add, change or delete a firewall. Each call is written to the activity log under the calling user.
+FortiSafe ships a built-in [Model Context Protocol](https://modelcontextprotocol.io) server (Streamable HTTP, stateless) so AI clients can query the fleet. Set `MCP_ENABLED=true` to turn it on. Tools read fleet data or start safe operations (backup, connection test, data refresh); none can add, change or delete a firewall. Set `MCP_WRITE_TOOLS=false` to remove the action tools. Each call is written to the activity log under the calling user.
 
 **Access is per user.** Admins and operators open **MCP access** in the navigation, follow the built-in setup guide, and either
 

@@ -13,7 +13,7 @@
 
 <div class="card">
     <div class="card-header">
-        <div><h2 class="mt-0 mb-0">{{L .Base.Lang "Connect an AI client"}}</h2><p class="muted mt-0 mb-0">{{L .Base.Lang "FortiSafe offers its fleet data to AI clients through the Model Context Protocol (MCP). A client can read fleet data and start backups, connection tests and data refreshes; it cannot change or delete firewalls. Every tool call is recorded in the activity log under your name."}}</p></div>
+        <div><h2 class="mt-0 mb-0">{{L .Base.Lang "Connect an AI client"}}</h2><p class="muted mt-0 mb-0">{{if .WriteTools}}{{L .Base.Lang "FortiSafe offers its fleet data to AI clients through the Model Context Protocol (MCP). A client can read fleet data and start backups, connection tests and data refreshes; it cannot change or delete firewalls. Every tool call is recorded in the activity log under your name."}}{{else}}{{L .Base.Lang "FortiSafe offers its fleet data to AI clients through the Model Context Protocol (MCP). Access is read-only. Every tool call is recorded in the activity log under your name."}}{{end}}</p></div>
     </div>
     <p>{{L .Base.Lang "Server URL"}}: <code id="mcp-endpoint">{{.Endpoint}}</code>
         <button class="btn btn-sm" type="button" data-copy-target="mcp-endpoint" data-copy-feedback="mcp-endpoint-feedback" data-copy-success="{{L .Base.Lang "URL copied"}}">{{L .Base.Lang "Copy"}}</button>

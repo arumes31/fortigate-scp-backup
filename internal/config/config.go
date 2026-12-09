@@ -110,7 +110,10 @@ type Config struct {
 	// fields are set, with a Microsoft Entra ID access token.
 	// MCPAllowedCIDRs additionally restricts the endpoint by peer address;
 	// MCPPublicURL is the externally reachable base URL of this instance.
-	MCPEnabled       bool
+	MCPEnabled bool
+	// MCPWriteTools offers the action tools (start a backup, test a
+	// connection, refresh data); false leaves only the read-only tools.
+	MCPWriteTools    bool
 	MCPAllowedCIDRs  string
 	MCPPublicURL     string
 	MCPEntraTenantID string
@@ -262,6 +265,7 @@ func Load(logger *slog.Logger) *Config {
 		AdmVpnDSVToken:                secretEnv("ADM_VPN_DSV_TOKEN", logger),
 		AdmVpnDSVAllowedCIDRs:         os.Getenv("ADM_VPN_DSV_ALLOWED_CIDRS"),
 		MCPEnabled:                    boolenv("MCP_ENABLED", false),
+		MCPWriteTools:                 boolenv("MCP_WRITE_TOOLS", true),
 		MCPAllowedCIDRs:               os.Getenv("MCP_ALLOWED_CIDRS"),
 		MCPPublicURL:                  strings.TrimRight(strings.TrimSpace(os.Getenv("MCP_PUBLIC_URL")), "/"),
 		MCPEntraTenantID:              strings.ToLower(strings.TrimSpace(os.Getenv("MCP_ENTRA_TENANT_ID"))),

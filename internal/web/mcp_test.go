@@ -120,12 +120,21 @@ func TestMCPEndpoint(t *testing.T) {
 	}
 
 	// Action tools: announced as non-read-only, and they validate their target.
-	listReq := httptest.NewRequest(http.MethodPost, "/mcp", strings.NewReader(`{"jsonrpc":"2.0","id":1,"method":"tools/list"}`))
-	listReq.Header.Set("Content-Type", "application/json")
-	listReq.Header.Set("Accept", "application/json, text/event-stream")
-	listReq.Header.Set("Authorization", "Bearer "+token)
-	listRec := httptest.NewRecorder()
-	srv.Routes().ServeHTTP(listRec, listReq)
+	listTools := func() []byte {
+		req := httptest.NewRequest(http.MethodPost, "/mcp", strings.NewReader(`{"jsonrpc":"2.0","id":1,"method":"tools/list"}`))
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("Accept", "application/json, text/event-stream")
+		req.Header.Set("Authorization", "Bearer "+token)
+		rec := httptest.NewRecorder()
+		srv.Routes().ServeHTTP(rec, req)
+		return rec.Body.Bytes()
+	}
+	srv.cfg.MCPWriteTools = false
+	if body := string(listTools()); strings.Contains(body, "trigger_backup") || !strings.Contains(body, "search_port_forwardings") {
+		t.Errorf("MCP_WRITE_TOOLS=false must hide only the action tools: %s", body)
+	}
+	srv.cfg.MCPWriteTools = true
+	listBody := listTools()
 	var listed struct {
 		Result struct {
 			Tools []struct {
@@ -136,8 +145,8 @@ func TestMCPEndpoint(t *testing.T) {
 			} `json:"tools"`
 		} `json:"result"`
 	}
-	if err := json.Unmarshal(listRec.Body.Bytes(), &listed); err != nil || len(listed.Result.Tools) != 15 {
-		t.Fatalf("tools/list = %d tools, err %v: %s", len(listed.Result.Tools), err, listRec.Body.String())
+	if err := json.Unmarshal(listBody, &listed); err != nil || len(listed.Result.Tools) != 15 {
+		t.Fatalf("tools/list = %d tools, err %v: %s", len(listed.Result.Tools), err, string(listBody))
 	}
 	actions := map[string]bool{"trigger_backup": true, "retry_failed_backups": true, "test_connection": true, "refresh_licenses": true, "refresh_ipam": true}
 	for _, tool := range listed.Result.Tools {
