@@ -131,6 +131,10 @@ type Server struct {
 	// mcpEntra verifies Microsoft Entra ID access tokens for /mcp (nil when
 	// Entra sign-in is not configured; replaced by tests).
 	mcpEntra *oidc.IDTokenVerifier
+
+	// mcpForwards caches analyzed port forwardings per firewall ID
+	// (mcpForwardCache), keyed on the newest backup filename.
+	mcpForwards sync.Map
 }
 
 // SetHostKeyCallback configures the verified host-key policy used by live SSH

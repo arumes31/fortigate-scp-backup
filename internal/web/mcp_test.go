@@ -119,6 +119,25 @@ func TestMCPEndpoint(t *testing.T) {
 		t.Errorf("tool calls must be logged under the token owner, got %v", activity)
 	}
 
+	// A second search is served from the cache until a newer backup arrives.
+	fwDir := filepath.Join(srv.cfg.BackupDir, "1")
+	if err := os.WriteFile(filepath.Join(fwDir, "2026-07-08_00-00-00.conf"), []byte("garbage"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, body := mcpCall(t, srv, token, "search_port_forwardings", `{"query":"8443"}`); !strings.Contains(body, "10.0.0.5:443") {
+		t.Errorf("unchanged backup must be answered from the cache: %s", body)
+	}
+	newer := filepath.Join(fwDir, "2026-07-09_00-00-00.conf")
+	if err := os.WriteFile(newer, []byte(strings.ReplaceAll(mcpVIPConfig, "10.0.0.5", "10.0.0.77")), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chtimes(newer, time.Now().Add(time.Hour), time.Now().Add(time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	if _, body := mcpCall(t, srv, token, "search_port_forwardings", `{"query":"8443"}`); !strings.Contains(body, "10.0.0.77:443") {
+		t.Errorf("a newer backup must invalidate the cache: %s", body)
+	}
+
 	// An expired token stops working without being revoked.
 	db, _ := srv.insightsDB()
 	if _, err := db.Exec(`UPDATE mcp_tokens SET expires_at = '2020-01-01T00:00:00Z'`); err != nil {

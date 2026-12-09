@@ -240,8 +240,47 @@ type mcpPortForwardsOutput struct {
 	Truncated       bool             `json:"truncated"`
 }
 
-// shortcut: every call decrypts and analyzes each newest backup (no cache);
-// cache per backup filename like audit_cache if fleet-wide calls get slow.
+// mcpForwardCache is one firewall's analyzed port forwardings (or the reason
+// it could not be analyzed) for one backup file.
+type mcpForwardCache struct {
+	filename string
+	forwards []mcpPortForward
+	skip     string
+}
+
+// mcpForwardsFor returns a firewall's port forwardings, analyzing its newest
+// backup only when that backup changed since the last call. The cache lives
+// in memory: the first search after a restart analyzes the whole fleet.
+func (s *Server) mcpForwardsFor(ctx context.Context, ref models.FirewallRef) ([]mcpPortForward, string) {
+	filename, ok := s.latestConfigFilename(ref.ID)
+	if !ok {
+		return nil, "no backup"
+	}
+	if cached, hit := s.mcpForwards.Load(ref.ID); hit && cached.(mcpForwardCache).filename == filename {
+		return cached.(mcpForwardCache).forwards, cached.(mcpForwardCache).skip
+	}
+	entry := mcpForwardCache{filename: filename}
+	if plain, ok := s.readConfig(ref.ID, filename); !ok {
+		entry.skip = "backup unreadable"
+	} else if assessment, err := fortiosconfig.Analyze(ctx, []byte(plain)); err != nil {
+		if ctx.Err() != nil {
+			return nil, "cancelled" // an aborted analysis says nothing about the config
+		}
+		entry.skip = "configuration could not be analyzed"
+	} else {
+		entry.forwards = make([]mcpPortForward, 0, len(assessment.Exposures))
+		for _, ex := range assessment.Exposures {
+			entry.forwards = append(entry.forwards, mcpPortForward{
+				FirewallID: ref.ID, VDOM: ex.VDOM, Name: ex.Name, Kind: ex.Kind, Type: ex.Type,
+				External: ex.External, ExternalInterface: ex.ExternalInterface, Backends: ex.Backends,
+				Groups: ex.Groups, PolicyIDs: ex.PolicyIDs, Outcome: ex.Outcome, Notes: ex.Notes,
+			})
+		}
+	}
+	s.mcpForwards.Store(ref.ID, entry)
+	return entry.forwards, entry.skip
+}
+
 func (s *Server) mcpSearchPortForwardings(ctx context.Context, in mcpSearchInput) (mcpPortForwardsOutput, error) {
 	out := mcpPortForwardsOutput{PortForwardings: []mcpPortForward{}, Skipped: []string{}}
 	refs, err := s.mcpRefs(ctx, in.FirewallID)
@@ -254,24 +293,14 @@ func (s *Server) mcpSearchPortForwardings(ctx context.Context, in mcpSearchInput
 		if ctx.Err() != nil {
 			return out, ctx.Err()
 		}
-		filename, ok := s.latestConfigFilename(ref.ID)
-		if !ok {
-			out.Skipped = append(out.Skipped, ref.FQDN+": no backup")
-			continue
-		}
-		plain, ok := s.readConfig(ref.ID, filename)
-		if !ok {
-			out.Skipped = append(out.Skipped, ref.FQDN+": backup unreadable")
-			continue
-		}
-		assessment, err := fortiosconfig.Analyze(ctx, []byte(plain))
-		if err != nil {
-			out.Skipped = append(out.Skipped, ref.FQDN+": configuration could not be analyzed")
+		forwards, skip := s.mcpForwardsFor(ctx, ref)
+		if skip != "" {
+			out.Skipped = append(out.Skipped, ref.FQDN+": "+skip)
 			continue
 		}
 		out.Scanned++
-		for _, ex := range assessment.Exposures {
-			haystack := strings.ToLower(strings.Join(append([]string{ex.Name, ex.External, ex.ExternalInterface, ex.Type}, ex.Backends...), " "))
+		for _, forward := range forwards {
+			haystack := strings.ToLower(strings.Join(append([]string{forward.Name, forward.External, forward.ExternalInterface, forward.Type}, forward.Backends...), " "))
 			if !strings.Contains(haystack, query) {
 				continue
 			}
@@ -279,11 +308,8 @@ func (s *Server) mcpSearchPortForwardings(ctx context.Context, in mcpSearchInput
 				out.Truncated = true
 				return out, nil
 			}
-			out.PortForwardings = append(out.PortForwardings, mcpPortForward{
-				Firewall: ref.FQDN, FirewallID: ref.ID, VDOM: ex.VDOM, Name: ex.Name, Kind: ex.Kind, Type: ex.Type,
-				External: ex.External, ExternalInterface: ex.ExternalInterface, Backends: ex.Backends,
-				Groups: ex.Groups, PolicyIDs: ex.PolicyIDs, Outcome: ex.Outcome, Notes: ex.Notes,
-			})
+			forward.Firewall = ref.FQDN // not cached: a firewall can be renamed
+			out.PortForwardings = append(out.PortForwardings, forward)
 		}
 	}
 	return out, nil
