@@ -2,13 +2,13 @@ package graylogdevicedata
 
 import (
 	"bytes"
+	"context"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"net/http"
-	"net/url"
 	"regexp"
 	"slices"
 	"strconv"
@@ -353,55 +353,17 @@ func (e *Extension) queryGraylog(template, templateName, fqdn string, sources []
 	if strings.Contains(query, "%s") || strings.Contains(query, "%!") {
 		return nil, fmt.Errorf(`%s template is invalid (needs a source:"%%s" term): %q`, templateName, template)
 	}
-	params := url.Values{}
-	params.Set("query", query)
-	params.Set("range", timeframe)
-	params.Set("limit", "1000")
-	apiURL := graylogURL + "/api/search/universal/relative?" + params.Encode()
-
 	e.logger.Debug("graylog fetch: sending query", "template", templateName, "fqdn", fqdn,
 		"sources", strings.Join(sources, ","), "query", query, "range", timeframe)
-
-	req, err := http.NewRequest(http.MethodGet, apiURL, nil)
+	rangeSec2, err := strconv.Atoi(timeframe)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("%s: invalid range %q", templateName, timeframe)
 	}
-	auth := base64.StdEncoding.EncodeToString([]byte(e.cfg.GraylogToken + ":token"))
-	req.Header.Set("Authorization", "Basic "+auth)
-	req.Header.Set("Accept", "application/json")
-
-	client := &http.Client{Timeout: 30 * time.Second}
-	resp, err := client.Do(req)
+	out, err := Search(context.Background(), e.cfg, query, rangeSec2, 1000)
 	if err != nil {
-		return nil, fmt.Errorf("graylog request failed (%s): %w", templateName, err)
+		return nil, fmt.Errorf("%s for source %q: %w", templateName, sourceHost(fqdn), err)
 	}
-	defer func() { _ = resp.Body.Close() }()
-	if resp.StatusCode >= 400 {
-		// Surface Graylog's own error text (e.g. a query-syntax complaint)
-		// instead of a bare status code — that is what the operator needs.
-		snippet, _ := io.ReadAll(io.LimitReader(resp.Body, 512))
-		return nil, fmt.Errorf("graylog %s returned HTTP %d for source %q: %s",
-			templateName, resp.StatusCode, sourceHost(fqdn), strings.TrimSpace(string(snippet)))
-	}
-	body, err := io.ReadAll(io.LimitReader(resp.Body, 32<<20))
-	if err != nil {
-		return nil, err
-	}
-
-	var data struct {
-		Messages []struct {
-			Message map[string]any `json:"message"`
-		} `json:"messages"`
-	}
-	if err := json.Unmarshal(body, &data); err != nil {
-		return nil, fmt.Errorf("decode graylog response (%s): %w", templateName, err)
-	}
-	out := make([]map[string]any, 0, len(data.Messages))
-	for _, m := range data.Messages {
-		out = append(out, m.Message)
-	}
-	e.logger.Debug("graylog fetch: response received", "template", templateName, "fqdn", fqdn,
-		"status", resp.StatusCode, "messages", len(out))
+	e.logger.Debug("graylog fetch: response received", "template", templateName, "fqdn", fqdn, "messages", len(out))
 	return out, nil
 }
 
