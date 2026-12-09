@@ -369,6 +369,9 @@ func (s *Server) completeLogin(w http.ResponseWriter, r *http.Request, username 
 		return
 	}
 	s.store.LogActivity(username, "Login Success", "User logged in")
+	if role == models.RoleViewer {
+		s.mcpRevokeUserTokens(username)
+	}
 
 	if mustChange {
 		http.Redirect(w, r, "/change_password", http.StatusFound)

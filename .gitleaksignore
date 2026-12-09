@@ -8,3 +8,5 @@ b66e01b4a7cb9fb6323dfcba1b10e39f171e6f7f:extensions/fgt_adm_vpn_conf/fgt_adm_vpn
 b66e01b4a7cb9fb6323dfcba1b10e39f171e6f7f:extensions/fgt_adm_vpn_conf/fgt_adm_vpn_conf_test.go:generic-api-key:430
 b66e01b4a7cb9fb6323dfcba1b10e39f171e6f7f:extensions/fgt_adm_vpn_conf/fgt_adm_vpn_conf_test.go:generic-api-key:431
 11cdbd53bc790988b02ba23c5824cf48a797cbd1:ui-tests/tests/topology.spec.ts:generic-api-key:18
+# Fake MCP bearer token fixture in a test (replaced by a runtime-built value).
+7c38219e1259ec17d16a2ad41c6041cf56fe8ac0:internal/web/mcp_test.go:generic-api-key:12

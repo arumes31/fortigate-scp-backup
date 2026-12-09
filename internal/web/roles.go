@@ -43,7 +43,8 @@ func (s *Server) enforceRoles(next http.Handler) http.Handler {
 func viewerMayAccess(r *http.Request) bool {
 	path := r.URL.Path
 	// Configuration search returns matching lines of decrypted backups, secrets included.
-	if path == "/search" || path == "/reports" || strings.HasPrefix(path, "/reports/") {
+	// MCP tokens grant the same configuration read access as search.
+	if path == "/search" || path == "/reports" || strings.HasPrefix(path, "/reports/") || strings.HasPrefix(path, "/mcp_access") {
 		return false
 	}
 	switch r.Method {

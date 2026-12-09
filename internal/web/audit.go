@@ -103,6 +103,16 @@ func (s *Server) openInsightsDB() (*sql.DB, error) {
 			computed_at TEXT NOT NULL,
 			results_json TEXT NOT NULL
 		)`,
+		// Personal MCP access tokens; only the SHA-256 of a token is stored.
+		`CREATE TABLE IF NOT EXISTS mcp_tokens (
+			id INTEGER PRIMARY KEY AUTOINCREMENT,
+			username TEXT NOT NULL,
+			name TEXT NOT NULL,
+			token_hash TEXT NOT NULL UNIQUE,
+			created_at TEXT NOT NULL,
+			expires_at TEXT NOT NULL,
+			last_used_at TEXT NOT NULL DEFAULT ''
+		)`,
 		`CREATE TABLE IF NOT EXISTS topology_shares (
 			token TEXT PRIMARY KEY,
 			fw_id INTEGER NOT NULL,

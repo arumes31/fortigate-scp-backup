@@ -19,6 +19,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/coreos/go-oidc/v3/oidc"
 	"github.com/go-chi/chi/v5"
 	"github.com/go-chi/chi/v5/middleware"
 
@@ -126,6 +127,14 @@ type Server struct {
 	cveRefreshWG       sync.WaitGroup
 	cveRefreshCtx      context.Context
 	cveRefreshCancel   context.CancelFunc
+
+	// mcpEntra verifies Microsoft Entra ID access tokens for /mcp (nil when
+	// Entra sign-in is not configured; replaced by tests).
+	mcpEntra *oidc.IDTokenVerifier
+
+	// mcpForwards caches analyzed port forwardings per firewall ID
+	// (mcpForwardCache), keyed on the newest backup filename.
+	mcpForwards sync.Map
 }
 
 // SetHostKeyCallback configures the verified host-key policy used by live SSH
@@ -174,6 +183,12 @@ func New(cfg *config.Config, store Store, sched *scheduler.Scheduler,
 		cveRefresh:       refreshCVECache,
 		cveRefreshCtx:    cveCtx,
 		cveRefreshCancel: cveCancel,
+	}
+	if s.mcpEntraConfigured() {
+		// The key set is fetched lazily, so startup never depends on Microsoft.
+		issuer := "https://login.microsoftonline.com/" + cfg.MCPEntraTenantID + "/v2.0"
+		keys := oidc.NewRemoteKeySet(context.Background(), "https://login.microsoftonline.com/"+cfg.MCPEntraTenantID+"/discovery/v2.0/keys")
+		s.mcpEntra = oidc.NewVerifier(issuer, keys, &oidc.Config{ClientID: cfg.MCPEntraClientID})
 	}
 	if err := s.parseTemplates(); err != nil {
 		cveCancel()
@@ -399,6 +414,8 @@ func (s *Server) PageBase(r *http.Request, title, active string) webui.BaseData 
 		Reports:  s.cfg.ExtFgtReports && s.CanReadReports(r),
 		// Mirrors viewerMayAccess, which denies /search to viewers.
 		HideSearch: d.Role == models.RoleViewer,
+		// Mirrors viewerMayAccess, which denies /mcp_access to viewers.
+		MCP: s.cfg.MCPEnabled && d.Role != models.RoleViewer,
 	})
 	return base
 }
@@ -432,6 +449,15 @@ func (s *Server) Routes() chi.Router {
 	r.HandleFunc("/login", s.handleLogin)
 	r.Get("/healthz", s.handleHealthz)
 	r.Get("/readyz", s.handleReadyz)
+	// MCP endpoint for AI clients: bearer-token authenticated, off unless MCP_ENABLED.
+	if s.cfg.MCPEnabled {
+		r.Handle("/mcp", s.mcpHandler())
+		if s.mcpEntraConfigured() {
+			// RFC 9728 discovery, at the root and at the path-suffixed location.
+			r.Handle("/.well-known/oauth-protected-resource", s.mcpResourceMetadata())
+			r.Handle("/.well-known/oauth-protected-resource/mcp", s.mcpResourceMetadata())
+		}
+	}
 	// Shared topology views: access is granted by an unguessable token.
 	r.Get("/topology/shared/{token}", s.handleTopologyShared)
 	r.Get("/topology/shared/{token}/data", s.handleTopologySharedData)
@@ -482,6 +508,11 @@ func (s *Server) Routes() chi.Router {
 		pr.Get("/events", s.handleEvents)
 		pr.Post("/delete/{fwID}", s.handleDeleteFirewall)
 		pr.Post("/ssh_host_key/accept/{fwID}", s.handleAcceptHostKey)
+		if s.cfg.MCPEnabled {
+			pr.Get("/mcp_access", s.handleMCPAccess)
+			pr.Post("/mcp_access", s.handleMCPAccess)
+			pr.Post("/mcp_access/revoke", s.handleMCPTokenRevoke)
+		}
 	})
 
 	return r
