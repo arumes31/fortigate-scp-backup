@@ -56,6 +56,9 @@ func TestMCPGraylogTools(t *testing.T) {
 		{"get_log_events", `{"category":"vpn_issues","firewall_id":1,"contains":"to-hq\" OR x","days":7}`, `action:"tunnel-down"`, "604800", `rows`, "isError\":true"},
 		{"get_log_events", `{"category":"denied_traffic","contains":"10.0.0.5"}`, `(type:"traffic" AND action:"deny") AND "10.0.0.5"`, "86400", `rows`, "isError\":true"},
 		{"trace_ip", `{"ip":"203.0.113.9","days":3}`, `dstip:"203.0.113.9"`, "259200", `\"action\":\"deny\",\"count\":42`, "isError\":true"},
+		{"summarize_logs", `{"category":"denied_traffic","group_by":["srcip","dstport"],"firewall_id":1,"days":7}`, `AND (type:"traffic" AND action:"deny")`, "604800", `\"count\":42`, "isError\":true"},
+		{"summarize_logs", `{"query":"subtype:vpn","group_by":["user"]}`, `subtype:vpn`, "86400", `\"count\":42`, "isError\":true"},
+		{"get_log_events", `{"category":"ips"}`, `subtype:"ips"`, "86400", `rows`, "isError\":true"},
 		{"find_device", `{"query":"aabb.ccdd.eeff"}`, `mac:"aa:bb:cc:dd:ee:ff"`, "86400", "not in the stored inventory", "isError\":true"},
 		{"list_network_issues", `{"firewall_id":1}`, `source:"`, "86400", `\"issues\":[`, "isError\":true"},
 	} {
@@ -74,7 +77,9 @@ func TestMCPGraylogTools(t *testing.T) {
 		{"find_device", `{"query":"printer"}`, "needs a MAC or IP"},
 		{"list_network_issues", `{}`, "stored issues only"},
 		{"trace_ip", `{"ip":"not-an-ip"}`, "must be an IP address"},
-		{"get_log_events", `{"category":"nope"}`, "category must be one of: admin_logins, auth_failures"},
+		{"summarize_logs", `{"category":"vpn","group_by":["user\" OR x"]}`, "invalid field name"},
+		{"summarize_logs", `{"group_by":["user"]}`, "category or query is required"},
+		{"get_log_events", `{"category":"nope"}`, "category must be one of: admin_logins, antivirus"},
 	} {
 		if _, body := mcpCall(t, srv, token, tc[0], tc[1]); !strings.Contains(body, tc[2]) || query != "" {
 			t.Errorf("%s %s = %s (graylog query %q), want %q and no Graylog call", tc[0], tc[1], body, query, tc[2])

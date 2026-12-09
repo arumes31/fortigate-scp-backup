@@ -1,6 +1,7 @@
 package web
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -37,7 +38,8 @@ func (s *Server) mcpRegisterGraylogTools(srv *mcp.Server) {
 	mcpTool(s, srv, "get_user_history", "Connection log of one user from Graylog: VPN logins, Wi-Fi and wired 802.1X authentication and firewall authentication (FSSO, captive portal), newest first. The user name is matched exactly, including case.", s.mcpUserHistory)
 	mcpTool(s, srv, "list_network_issues", "Switch and network problems: blocked ports (STP, BPDU/loop/root guard), ports with error counters, flapping ports, guard events and VPN tunnels that are down. With firewall_id it adds live events from Graylog; without it, it lists the stored issues of the whole fleet.", s.mcpNetworkIssues)
 	mcpTool(s, srv, "trace_ip", "Check whether an IP address reached any firewall: counts the log messages with this address as source, destination or VPN peer per firewall log source and action (accept, deny, ...), with the time it was last seen. Use it for questions like: did this attacker IP touch any customer firewall?", s.mcpTraceIP)
-	mcpTool(s, srv, "get_log_events", "Log events of one topic from Graylog, newest first. Category is one of: "+strings.Join(mcpLogCategoryNames(), ", ")+". vpn_issues lists tunnel-down, negotiation and SSL-VPN login failures; system_issues lists warnings and errors (interfaces, HA, resources). Optionally limit to one firewall and to events that mention a text (IP address, user, tunnel or interface name).", s.mcpLogEvents)
+	mcpTool(s, srv, "get_log_events", "Log events of one topic from Graylog, newest first. Category is one of: "+strings.Join(mcpLogCategoryNames(), ", ")+". vpn_issues lists tunnel-down, negotiation and SSL-VPN login failures; system_issues lists warnings and errors (interfaces, HA, resources); critical lists the most severe events of any type; routing covers BGP and OSPF. Optionally limit to one firewall and to events that mention a text (IP address, user, tunnel or interface name).", s.mcpLogEvents)
+	mcpTool(s, srv, "summarize_logs", "Count log messages grouped by one to three fields, largest first: top talkers, top denied sources, most blocked applications or attacks, VPN logins per user, events per firewall. Choose a category (as in get_log_events) or a free Graylog query, and the fields to group by.", s.mcpSummarizeLogs)
 	mcpTool(s, srv, "search_logs", "Run a free Graylog search (Graylog query syntax, e.g. srcip:\"10.0.0.5\" AND action:deny) and return the matching log messages, newest first. Optionally limit it to one firewall.", s.mcpSearchLogs)
 }
 
@@ -278,6 +280,21 @@ var mcpLogCategories = map[string]string{
 	"dhcp":           `type:"event" AND dhcp_msg:*`,
 	"auth_failures":  `(subtype:"user" AND status:"failure") OR action:"ssl-login-fail" OR (subtype:"system" AND action:"login" AND status:"failed")`,
 	"switch":         `subtype:"switch-controller"`,
+	"ssl_vpn":        `subtype:"vpn" AND (tunneltype:ssl* OR action:"ssl-login-fail")`,
+	"ipsec":          `subtype:"vpn" AND NOT tunneltype:ssl* AND NOT action:"ssl-login-fail"`,
+	"user_auth":      `type:"event" AND subtype:"user"`,
+	"interface":      `type:"event" AND subtype:"system" AND logdesc:"Interface status changed"`,
+	"routing":        `type:"event" AND subtype:"router"`,
+	"traffic":        `type:"traffic"`,
+	"ips":            `type:"utm" AND subtype:"ips"`,
+	"antivirus":      `type:"utm" AND subtype:"virus"`,
+	"webfilter":      `type:"utm" AND subtype:"webfilter"`,
+	"app_control":    `type:"utm" AND subtype:"app-ctrl"`,
+	"dns":            `type:"dns" OR (type:"utm" AND subtype:"dns")`,
+	"email_filter":   `type:"utm" AND subtype:"emailfilter"`,
+	"dlp":            `type:"utm" AND subtype:"dlp"`,
+	"waf":            `type:"utm" AND subtype:"waf"`,
+	"critical":       `level:"critical" OR level:"alert" OR level:"emergency"`,
 }
 
 func mcpLogCategoryNames() []string {
@@ -297,16 +314,82 @@ type mcpLogEventsInput struct {
 	Limit      int    `json:"limit,omitempty" jsonschema:"maximum events (default 200, maximum 500)"`
 }
 
-func (s *Server) mcpLogEvents(ctx context.Context, in mcpLogEventsInput) (mcpLogRows, error) {
-	query, ok := mcpLogCategories[strings.ToLower(strings.TrimSpace(in.Category))]
+// mcpCategoryQuery builds the Graylog query of a category, optionally narrowed
+// to log lines containing a text.
+func mcpCategoryQuery(category, contains string) (string, error) {
+	query, ok := mcpLogCategories[strings.ToLower(strings.TrimSpace(category))]
 	if !ok {
-		return mcpLogRows{Rows: []map[string]any{}}, errors.New("category must be one of: " + strings.Join(mcpLogCategoryNames(), ", "))
+		return "", errors.New("category must be one of: " + strings.Join(mcpLogCategoryNames(), ", "))
 	}
-	if contains := strings.TrimSpace(in.Contains); contains != "" {
+	if contains = strings.TrimSpace(contains); contains != "" {
 		// A bare quoted phrase searches the raw log line.
 		query = "(" + query + `) AND "` + graylogdevicedata.EscapeValue(contains) + `"`
 	}
+	return query, nil
+}
+
+func (s *Server) mcpLogEvents(ctx context.Context, in mcpLogEventsInput) (mcpLogRows, error) {
+	query, err := mcpCategoryQuery(in.Category, in.Contains)
+	if err != nil {
+		return mcpLogRows{Rows: []map[string]any{}}, err
+	}
 	return s.mcpScopedSearch(ctx, in.FirewallID, query, max(in.Days, 1)*24, in.Limit, false)
+}
+
+var reMCPField = regexp.MustCompile(`^[A-Za-z0-9_.@-]{1,64}$`)
+
+type mcpSummarizeLogsInput struct {
+	Category   string   `json:"category,omitempty" jsonschema:"topic to count, same values as get_log_events; give this or query"`
+	Query      string   `json:"query,omitempty" jsonschema:"free Graylog query to count instead of a category"`
+	GroupBy    []string `json:"group_by" jsonschema:"one to three log fields to count by, e.g. srcip, dstip, user, action, source, app, attack, hostname, dstport, policyid"`
+	Contains   string   `json:"contains,omitempty" jsonschema:"only log lines containing this text"`
+	FirewallID int      `json:"firewall_id,omitempty" jsonschema:"limit to one firewall; omit for the whole fleet"`
+	Days       int      `json:"days,omitempty" jsonschema:"how far back to count (default 1, maximum 30)"`
+	Limit      int      `json:"limit,omitempty" jsonschema:"maximum groups, largest first (default 200, maximum 500)"`
+}
+
+func (s *Server) mcpSummarizeLogs(ctx context.Context, in mcpSummarizeLogsInput) (mcpLogRows, error) {
+	out := mcpLogRows{Origin: "graylog", Rows: []map[string]any{}}
+	if len(in.GroupBy) < 1 || len(in.GroupBy) > 3 {
+		return out, errors.New("group_by needs one to three field names")
+	}
+	for _, field := range in.GroupBy {
+		if !reMCPField.MatchString(field) {
+			return out, fmt.Errorf("invalid field name %q", field)
+		}
+	}
+	query := strings.TrimSpace(in.Query)
+	if in.Category != "" {
+		var err error
+		if query, err = mcpCategoryQuery(in.Category, in.Contains); err != nil {
+			return out, err
+		}
+	} else if query == "" {
+		return out, errors.New("category or query is required")
+	}
+	reader, err := graylogdevicedata.OpenReader(s.cfg, s.logger)
+	if err != nil {
+		return out, errors.New("device inventory unavailable")
+	}
+	defer reader.Close()
+	if out.Query, err = s.mcpFirewallClause(ctx, reader, in.FirewallID, query); err != nil {
+		return out, err
+	}
+	rows, err := reader.CountBy(out.Query, min(max(in.Days, 1), mcpGraylogMaxDays)*86400, in.GroupBy...)
+	if err != nil {
+		s.logger.Warn("mcp summarize_logs: graylog aggregation failed", "err", err)
+		return out, fmt.Errorf("graylog search failed: %w", err)
+	}
+	slices.SortStableFunc(rows, func(a, b map[string]any) int {
+		countA, _ := a["count"].(float64)
+		countB, _ := b["count"].(float64)
+		return cmp.Compare(countB, countA)
+	})
+	if limit := mcpLimit(in.Limit, mcpGraylogMaxRows); len(rows) > limit {
+		rows, out.Truncated = rows[:limit], true
+	}
+	out.Rows = rows
+	return out, nil
 }
 
 type mcpSearchLogsInput struct {
