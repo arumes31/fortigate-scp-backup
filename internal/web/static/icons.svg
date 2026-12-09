@@ -14,6 +14,9 @@
   <symbol id="nav-firewalls" viewBox="0 0 24 24">
     <path d="M12 2 20 5v6c0 5-3.2 8.7-8 11-4.8-2.3-8-6-8-11V5l8-3Z"/><path d="M8 8h8M8 12h8M10 16h4"/>
   </symbol>
+  <symbol id="nav-mcp" viewBox="0 0 24 24">
+    <path d="M9 3v5M15 3v5"/><path d="M6 8h12v3a6 6 0 0 1-12 0z"/><path d="M12 17v4"/>
+  </symbol>
   <symbol id="nav-search" viewBox="0 0 24 24">
     <circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 5 5"/>
   </symbol>
