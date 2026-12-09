@@ -287,6 +287,24 @@ func TestMCPAccessPage(t *testing.T) {
 		t.Errorf("owner could not revoke the token")
 	}
 
+	// The per-user limit holds, and a viewer sign-in revokes the user's tokens.
+	var last string
+	for i := 0; i < mcpTokensPerUser; i++ {
+		if last, _ = srv.mcpCreateToken("carol", "t", 30); last == "" {
+			t.Fatalf("token %d of %d was rejected", i+1, mcpTokensPerUser)
+		}
+	}
+	if extra, err := srv.mcpCreateToken("carol", "t", 30); err == nil || extra != "" {
+		t.Errorf("token beyond the limit was issued")
+	}
+	if _, err := srv.mcpVerifyPersonalToken(last); err != nil {
+		t.Fatalf("fresh token rejected: %v", err)
+	}
+	srv.mcpRevokeUserTokens("carol")
+	if _, err := srv.mcpVerifyPersonalToken(last); err == nil {
+		t.Errorf("token survived the owner's demotion to viewer")
+	}
+
 	viewer := httptest.NewRequest(http.MethodGet, "/mcp_access", nil)
 	if viewerMayAccess(viewer) {
 		t.Errorf("viewers must not reach the MCP access page")

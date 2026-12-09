@@ -40,24 +40,44 @@ func (s *Server) mcpCreateToken(username, name string, days int) (string, error)
 	if err != nil {
 		return "", errors.New("token store unavailable")
 	}
-	var count int
-	if err := db.QueryRow(`SELECT COUNT(*) FROM mcp_tokens WHERE username = ?`, username).Scan(&count); err != nil {
-		return "", errors.New("token store unavailable")
-	}
-	if count >= mcpTokensPerUser {
-		return "", fmt.Errorf("token limit reached (%d); revoke one first", mcpTokensPerUser)
-	}
 	buf := make([]byte, 32)
 	if _, err := rand.Read(buf); err != nil {
 		return "", errors.New("token generation failed")
 	}
 	token := mcpTokenPrefix + hex.EncodeToString(buf)
 	now := time.Now().UTC()
-	if _, err := db.Exec(`INSERT INTO mcp_tokens (username, name, token_hash, created_at, expires_at) VALUES (?, ?, ?, ?, ?)`,
-		username, name, mcpTokenHash(token), now.Format(time.RFC3339), now.AddDate(0, 0, days).Format(time.RFC3339)); err != nil {
+	// One statement enforces the per-user limit, so concurrent requests
+	// cannot both pass a separate count check.
+	result, err := db.Exec(`INSERT INTO mcp_tokens (username, name, token_hash, created_at, expires_at)
+		SELECT ?, ?, ?, ?, ? WHERE (SELECT COUNT(*) FROM mcp_tokens WHERE username = ?) < ?`,
+		username, name, mcpTokenHash(token), now.Format(time.RFC3339), now.AddDate(0, 0, days).Format(time.RFC3339),
+		username, mcpTokensPerUser)
+	if err != nil {
 		return "", errors.New("failed to store token")
 	}
+	if inserted, _ := result.RowsAffected(); inserted == 0 {
+		return "", fmt.Errorf("token limit reached (%d); revoke one first", mcpTokensPerUser)
+	}
 	return token, nil
+}
+
+// mcpRevokeUserTokens deletes every token of a user who signed in as a
+// read-only viewer (a RADIUS user who lost the operator group): tokens must
+// not outlive the operator access they were created with.
+func (s *Server) mcpRevokeUserTokens(username string) {
+	db, err := s.insightsDB()
+	if err != nil {
+		s.logger.Error("mcp: cannot revoke tokens, token store unavailable", "user", username)
+		return
+	}
+	result, err := db.Exec(`DELETE FROM mcp_tokens WHERE username = ?`, username)
+	if err != nil {
+		s.logger.Error("mcp: token revocation failed", "user", username)
+		return
+	}
+	if removed, _ := result.RowsAffected(); removed > 0 {
+		s.store.LogActivity(username, "MCP Token Revoked", fmt.Sprintf("%d token(s) revoked: signed in as read-only viewer", removed))
+	}
 }
 
 // mcpVerifyPersonalToken resolves a presented token to its owner.

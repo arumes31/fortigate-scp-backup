@@ -522,7 +522,7 @@ FortiSafe ships a built-in [Model Context Protocol](https://modelcontextprotocol
 - create a **personal access token** (shown once, stored as a SHA-256 hash, valid 30/90/365 days, revocable; admins see and revoke everyone's), or
 - **sign in with Microsoft Entra ID** (OAuth), when configured.
 
-Read-only viewers cannot use MCP.
+Read-only viewers cannot use MCP; a user who signs in as a viewer (for example after losing `RADIUS_OPERATOR_GROUP`) has their tokens revoked.
 
 | Tool | Purpose |
 | :--- | :--- |
