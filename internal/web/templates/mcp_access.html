@@ -3,15 +3,17 @@
 
 {{if .Error}}<div class="alert alert-error" role="alert">{{.Error}}</div>{{end}}
 {{if .NewToken}}
-<div class="alert alert-success" role="status">
-    <p class="mt-0"><strong>{{L .Base.Lang "Your new token. Copy it now: it is not shown again."}}</strong></p>
-    <code id="mcp-new-token">{{.NewToken}}</code>
-    <button class="btn btn-sm" type="button" data-copy-target="mcp-new-token" data-copy-feedback="mcp-new-token-feedback" data-copy-success="{{L .Base.Lang "Token copied"}}">{{L .Base.Lang "Copy"}}</button>
-    <span id="mcp-new-token-feedback" class="muted" data-feedback></span>
+<div class="alert mcp-new-token" role="alert">
+    <p class="mt-0"><strong><label for="mcp-new-token">{{L .Base.Lang "Your new token. Copy it now: it is not shown again."}}</label></strong></p>
+    <div class="mcp-new-token__row">
+        <input type="text" id="mcp-new-token" value="{{.NewToken}}" readonly autofocus spellcheck="false" autocomplete="off">
+        <button class="btn" type="button" data-copy-target="mcp-new-token" data-copy-feedback="mcp-new-token-feedback" data-copy-success="{{L .Base.Lang "Token copied"}}">{{L .Base.Lang "Copy"}}</button>
+        <span id="mcp-new-token-feedback" class="muted" data-feedback></span>
+    </div>
 </div>
 {{end}}
 
-<div class="card">
+<div class="card mcp-guide">
     <div class="card-header">
         <div><h2 class="mt-0 mb-0">{{L .Base.Lang "Connect an AI client"}}</h2><p class="muted mt-0 mb-0">{{if .WriteTools}}{{L .Base.Lang "FortiSafe offers its fleet data to AI clients through the Model Context Protocol (MCP). A client can read fleet data and start backups, connection tests and data refreshes; it cannot change or delete firewalls. Every tool call is recorded in the activity log under your name."}}{{else}}{{L .Base.Lang "FortiSafe offers its fleet data to AI clients through the Model Context Protocol (MCP). Access is read-only. Every tool call is recorded in the activity log under your name."}}{{end}}</p></div>
     </div>
@@ -26,6 +28,15 @@
             <pre><code id="mcp-cmd-token">claude mcp add --transport http fortisafe {{.Endpoint}} --header "Authorization: Bearer {{if .NewToken}}{{.NewToken}}{{else}}YOUR_TOKEN{{end}}"</code></pre>
             <button class="btn btn-sm" type="button" data-copy-target="mcp-cmd-token" data-copy-feedback="mcp-cmd-token-feedback" data-copy-success="{{L .Base.Lang "Command copied"}}">{{L .Base.Lang "Copy"}}</button>
             <span id="mcp-cmd-token-feedback" class="muted" data-feedback></span></li>
+        <li>{{L .Base.Lang "Codex: put the token in an environment variable, then add the server:"}}
+            <pre><code id="mcp-cmd-codex">export FORTISAFE_MCP_TOKEN="{{if .NewToken}}{{.NewToken}}{{else}}YOUR_TOKEN{{end}}"
+codex mcp add fortisafe --url {{.Endpoint}} --bearer-token-env-var FORTISAFE_MCP_TOKEN</code></pre>
+            <button class="btn btn-sm" type="button" data-copy-target="mcp-cmd-codex" data-copy-feedback="mcp-cmd-codex-feedback" data-copy-success="{{L .Base.Lang "Command copied"}}">{{L .Base.Lang "Copy"}}</button>
+            <span id="mcp-cmd-codex-feedback" class="muted" data-feedback></span>
+            <p class="muted">{{L .Base.Lang "Or add this to ~/.codex/config.toml:"}}</p>
+            <pre><code>[mcp_servers.fortisafe]
+url = "{{.Endpoint}}"
+bearer_token_env_var = "FORTISAFE_MCP_TOKEN"</code></pre></li>
         <li>{{L .Base.Lang "Other clients: configure a Streamable HTTP server with this URL and the header shown here."}}
             <pre><code>{"mcpServers": {"fortisafe": {"type": "http", "url": "{{.Endpoint}}", "headers": {"Authorization": "Bearer YOUR_TOKEN"}}}}</code></pre></li>
         <li>{{L .Base.Lang "Ask the client, for example: \"Search all firewalls for port forwardings to 10.0.0.5\"."}}</li>
@@ -39,6 +50,10 @@
             <button class="btn btn-sm" type="button" data-copy-target="mcp-cmd-entra" data-copy-feedback="mcp-cmd-entra-feedback" data-copy-success="{{L .Base.Lang "Command copied"}}">{{L .Base.Lang "Copy"}}</button>
             <span id="mcp-cmd-entra-feedback" class="muted" data-feedback></span></li>
         <li>{{L .Base.Lang "Run /mcp in Claude Code, select fortisafe and sign in with your Microsoft account in the browser."}}</li>
+        <li>{{L .Base.Lang "Codex: add the server with the client ID; the sign-in opens in the browser."}}
+            <pre><code id="mcp-cmd-codex-entra">codex mcp add fortisafe --url {{.Endpoint}} --oauth-client-id {{.EntraClientID}}</code></pre>
+            <button class="btn btn-sm" type="button" data-copy-target="mcp-cmd-codex-entra" data-copy-feedback="mcp-cmd-codex-entra-feedback" data-copy-success="{{L .Base.Lang "Command copied"}}">{{L .Base.Lang "Copy"}}</button>
+            <span id="mcp-cmd-codex-entra-feedback" class="muted" data-feedback></span></li>
         <li>{{L .Base.Lang "Other clients: use OAuth with this client ID and request this scope:"}} <code>{{.EntraScope}}</code></li>
     </ol>
     {{end}}
@@ -48,7 +63,7 @@
     <div class="card-header">
         <div><h2 class="mt-0 mb-0">{{L .Base.Lang "Access tokens"}}</h2><p class="muted mt-0 mb-0">{{L .Base.Lang "A token carries your MCP access. Revoke it when a device is lost or a colleague leaves."}}</p></div>
     </div>
-    <form method="post" action="/mcp_access" class="toolbar">
+    <form method="post" action="/mcp_access" class="toolbar mcp-token-form">
         {{template "csrf" .Base.CSRFToken}}
         <div class="field">
             <label for="mcp-token-name">{{L .Base.Lang "Token name"}}</label>
