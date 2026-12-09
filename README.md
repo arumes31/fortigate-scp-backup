@@ -204,7 +204,7 @@ has been replaced.
 
 - 🛡️ **Firewall Management**: Register and monitor multiple firewalls, each with its own credentials, SSH port, retention count, and backup schedule. Add them individually or in bulk via CSV.
 - ⏰ **Automated Scheduling**: Cron or interval-based backups, with staggered runs on startup to avoid traffic spikes. Trigger any backup on demand and test connectivity from the UI.
-- 🤖 **MCP Server**: Optional read-only [MCP endpoint](#-mcp-server) so AI clients can search every configuration for port forwardings, run full-text searches, and read audit, license, IPAM and backup data.
+- 🤖 **MCP Server**: Optional [MCP endpoint](#-mcp-server) so AI clients can search every configuration for port forwardings, run full-text searches, read audit, license, IPAM and backup data, and start backups.
 - 🔐 **Hardened Security**:
   - **AES-256-GCM at rest**: Mandatory authenticated encryption for every stored backup, firewall SSH password and admin TOTP secret, including startup migration of legacy plaintext data.
   - **Persistent SSH identities**: Unknown FortiGate keys are learned on first use and stored in an application-managed OpenSSH `known_hosts` file. Changed keys require explicit acceptance in the firewall UI by default. Set `SSH_AUTO_ACCEPT_CHANGED_KEYS=true` to automatically accept, persist, and log changed keys, including HA failover and failback. Automatic acceptance also trusts unexpected replacement keys and does not protect against server impersonation through a changed key.
@@ -387,7 +387,7 @@ Mail delivery requires STARTTLS and selects `AUTH PLAIN` or `AUTH LOGIN` from th
 ### MCP Server (AI clients)
 | Variable | Default Value | Description |
 | :--- | :--- | :--- |
-| `MCP_ENABLED` | `false` | Serve the read-only MCP endpoint at `/mcp` and show the **MCP access** page, where each operator creates personal tokens and finds the setup guide. |
+| `MCP_ENABLED` | `false` | Serve the MCP endpoint at `/mcp` and show the **MCP access** page, where each operator creates personal tokens and finds the setup guide. |
 | `MCP_ALLOWED_CIDRS` | *(Unset)* | Comma-separated CIDRs/IPs allowed to call `/mcp` (client IP resolved like the login limiter). |
 | `MCP_PUBLIC_URL` | *(Unset)* | External `https://` base URL of this instance (no path). Shown in the setup guide; required for Entra sign-in. |
 | `MCP_ENTRA_TENANT_ID` | *(Unset)* | Microsoft Entra tenant GUID. With `MCP_ENTRA_CLIENT_ID`, enables OAuth sign-in with the Entra user. |
@@ -514,7 +514,7 @@ Requires `GRAYLOG_URL` / `GRAYLOG_TOKEN` (above) — the analysis runs as server
 
 ## 🤖 MCP Server
 
-FortiSafe ships a built-in [Model Context Protocol](https://modelcontextprotocol.io) server (Streamable HTTP, stateless) so AI clients can query the fleet. Set `MCP_ENABLED=true` to turn it on. Every tool is read-only and each call is written to the activity log under the calling user.
+FortiSafe ships a built-in [Model Context Protocol](https://modelcontextprotocol.io) server (Streamable HTTP, stateless) so AI clients can query the fleet. Set `MCP_ENABLED=true` to turn it on. Tools read fleet data or start safe operations (backup, connection test, data refresh); none can add, change or delete a firewall. Each call is written to the activity log under the calling user.
 
 **Access is per user.** Admins and operators open **MCP access** in the navigation, follow the built-in setup guide, and either
 
@@ -534,6 +534,11 @@ Read-only viewers cannot use MCP.
 | `list_backup_errors` | Firewalls whose last backup failed. |
 | `list_licenses` | FortiGuard entitlement expiry, serial, model and firmware per firewall. |
 | `find_ip` | Where an IP, subnet or name is used across the fleet (IPAM). |
+| `trigger_backup` | **Action:** start a backup of one firewall now. |
+| `retry_failed_backups` | **Action:** start a backup for every firewall whose last backup failed. |
+| `test_connection` | **Action:** test SSH connectivity and credentials to one firewall. |
+| `refresh_licenses` | **Action:** re-read license data from one firewall. |
+| `refresh_ipam` | **Action:** recompute the fleet IPAM snapshot. |
 
 Encrypted secrets (`ENC …` values) are redacted from search and diff output; other configuration content (addresses, names, SNMP communities, comments) is sent to the connected AI client as-is, so only connect clients you trust with it.
 
@@ -545,7 +550,7 @@ One app registration serves as both the API and the public client:
 2. **Expose an API**: set the Application ID URI to `api://<client-id>` and add the scope `mcp.access` (admins and users can consent).
 3. **Manifest**: set `requestedAccessTokenVersion` to `2` (FortiSafe only accepts v2 tokens issued by your tenant).
 4. **Authentication → Add a platform → Mobile and desktop applications**: add the redirect URI your MCP client uses, e.g. `http://localhost:8765/callback` for Claude Code with `--callback-port 8765`.
-5. Recommended: in the matching **Enterprise application**, enable **Assignment required** and assign the users or groups allowed to use MCP. Every user who can obtain a token for this app gets operator-level read access.
+5. Recommended: in the matching **Enterprise application**, enable **Assignment required** and assign the users or groups allowed to use MCP. Every user who can obtain a token for this app gets operator-level MCP access.
 6. Set `MCP_ENTRA_TENANT_ID`, `MCP_ENTRA_CLIENT_ID` and `MCP_PUBLIC_URL`, then restart.
 
 FortiSafe validates signature, tenant issuer, audience, expiry and the `mcp.access` scope of every token, and publishes OAuth protected-resource metadata at `/.well-known/oauth-protected-resource` so clients discover the tenant automatically.

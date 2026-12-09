@@ -21,10 +21,11 @@ import (
 	"github.com/arumes31/fortigate-scp-backup/internal/netutil"
 )
 
-// The MCP endpoint (/mcp, enabled by MCP_ENABLED) exposes read-only fleet
-// queries to AI clients. Callers authenticate per user: with a personal token
-// from the MCP access page, or with a Microsoft Entra ID access token. Every tool reuses what the web UI already computes;
-// none changes firewall or application state.
+// The MCP endpoint (/mcp, enabled by MCP_ENABLED) exposes fleet queries and a
+// few safe operational actions (start a backup, test a connection, refresh
+// derived data) to AI clients; nothing here edits or deletes a firewall.
+// Callers authenticate per user: with a personal token from the MCP access
+// page, or with a Microsoft Entra ID access token.
 
 const mcpDefaultLimit = 200
 
@@ -48,9 +49,22 @@ func mcpTime(t time.Time) string {
 	return t.UTC().Format(time.RFC3339)
 }
 
-// mcpTool registers one read-only tool; every call lands in the activity log.
+// mcpTool registers one read-only tool.
 func mcpTool[In, Out any](s *Server, srv *mcp.Server, name, description string, fn func(context.Context, In) (Out, error)) {
-	mcp.AddTool(srv, &mcp.Tool{Name: name, Description: description, Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true}},
+	mcpAddTool(s, srv, name, description, &mcp.ToolAnnotations{ReadOnlyHint: true}, fn)
+}
+
+// mcpActionTool registers a tool that starts an operation. It is announced as
+// non-read-only (and non-destructive) so clients can ask before running it.
+func mcpActionTool[In, Out any](s *Server, srv *mcp.Server, name, description string, fn func(context.Context, In) (Out, error)) {
+	nonDestructive := false
+	mcpAddTool(s, srv, name, description, &mcp.ToolAnnotations{DestructiveHint: &nonDestructive}, fn)
+}
+
+// mcpAddTool registers a tool; every call lands in the activity log under the
+// calling user.
+func mcpAddTool[In, Out any](s *Server, srv *mcp.Server, name, description string, annotations *mcp.ToolAnnotations, fn func(context.Context, In) (Out, error)) {
+	mcp.AddTool(srv, &mcp.Tool{Name: name, Description: description, Annotations: annotations},
 		func(ctx context.Context, req *mcp.CallToolRequest, in In) (*mcp.CallToolResult, Out, error) {
 			actor := "mcp"
 			if req != nil && req.Extra != nil && req.Extra.TokenInfo != nil && req.Extra.TokenInfo.UserID != "" {
@@ -78,6 +92,11 @@ func (s *Server) mcpHandler() http.Handler {
 	mcpTool(s, srv, "compare_backups", "Diff two configuration backups of one firewall. Returns only added and removed lines; encrypted secrets are redacted.", s.mcpCompareBackups)
 	mcpTool(s, srv, "list_backup_errors", "List firewalls whose last backup failed, with the failure reason.", s.mcpListBackupErrors)
 	mcpTool(s, srv, "list_licenses", "FortiGuard license and entitlement expiry per firewall, with serial, model and firmware version.", s.mcpListLicenses)
+	mcpActionTool(s, srv, "trigger_backup", "Start a configuration backup of one firewall now. The backup runs in the background; check list_firewalls or list_backups afterwards.", s.mcpTriggerBackup)
+	mcpActionTool(s, srv, "retry_failed_backups", "Start a new backup for every firewall whose last backup failed.", s.mcpRetryFailedBackups)
+	mcpActionTool(s, srv, "test_connection", "Test the SSH connection and credentials to one firewall and report the result.", s.mcpTestConnection)
+	mcpActionTool(s, srv, "refresh_licenses", "Re-read license and entitlement data from one firewall over SSH in the background; read it with list_licenses afterwards.", s.mcpRefreshLicenses)
+	mcpActionTool(s, srv, "refresh_ipam", "Recompute the fleet IPAM snapshot used by find_ip in the background.", s.mcpRefreshIPAM)
 	mcpTool(s, srv, "find_ip", "Find where an IP address or subnet is used across the fleet (interfaces, routes, DHCP scopes, address objects). Query is an IP, a CIDR, or a name fragment.", s.mcpFindIP)
 
 	// Stateless JSON keeps the endpoint a plain request/response POST. The
@@ -641,4 +660,62 @@ func (s *Server) mcpFindIP(_ context.Context, in mcpFindIPInput) (mcpFindIPOutpu
 		out.Entries = append(out.Entries, entry)
 	}
 	return out, nil
+}
+
+// ---- actions ----------------------------------------------------------------
+
+type mcpActionOutput struct {
+	OK      bool   `json:"ok"`
+	Message string `json:"message"`
+}
+
+func (s *Server) mcpTriggerBackup(ctx context.Context, in mcpFirewallInput) (mcpActionOutput, error) {
+	fw, err := s.store.GetFirewall(ctx, in.FirewallID)
+	if err != nil {
+		return mcpActionOutput{}, fmt.Errorf("firewall %d not found", in.FirewallID)
+	}
+	s.backup.Enqueue(fw.ID)
+	return mcpActionOutput{OK: true, Message: "backup queued for " + fw.FQDN}, nil
+}
+
+type mcpRetryOutput struct {
+	Queued    int      `json:"queued"`
+	Firewalls []string `json:"firewalls"`
+}
+
+func (s *Server) mcpRetryFailedBackups(ctx context.Context, _ mcpNoInput) (mcpRetryOutput, error) {
+	failures, err := s.store.ListErrors(ctx)
+	if err != nil {
+		return mcpRetryOutput{}, errors.New("unable to list backup errors")
+	}
+	out := mcpRetryOutput{Firewalls: make([]string, 0, len(failures))}
+	for _, fw := range failures {
+		s.backup.Enqueue(fw.ID)
+		out.Firewalls = append(out.Firewalls, fw.FQDN)
+	}
+	out.Queued = len(failures)
+	return out, nil
+}
+
+func (s *Server) mcpTestConnection(_ context.Context, in mcpFirewallInput) (mcpActionOutput, error) {
+	message, err := s.backup.TestConnection(in.FirewallID)
+	if err != nil {
+		// A failed test is a result, not a tool error.
+		return mcpActionOutput{Message: err.Error()}, nil
+	}
+	return mcpActionOutput{OK: true, Message: message}, nil
+}
+
+func (s *Server) mcpRefreshLicenses(ctx context.Context, in mcpFirewallInput) (mcpActionOutput, error) {
+	fw, err := s.store.GetFirewall(ctx, in.FirewallID)
+	if err != nil {
+		return mcpActionOutput{}, fmt.Errorf("firewall %d not found", in.FirewallID)
+	}
+	go s.fetchLicense(*fw)
+	return mcpActionOutput{OK: true, Message: "license refresh started for " + fw.FQDN}, nil
+}
+
+func (s *Server) mcpRefreshIPAM(context.Context, mcpNoInput) (mcpActionOutput, error) {
+	go s.refreshIPAM()
+	return mcpActionOutput{OK: true, Message: "IPAM recompute started"}, nil
 }

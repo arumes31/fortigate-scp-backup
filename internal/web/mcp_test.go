@@ -119,6 +119,42 @@ func TestMCPEndpoint(t *testing.T) {
 		t.Errorf("tool calls must be logged under the token owner, got %v", activity)
 	}
 
+	// Action tools: announced as non-read-only, and they validate their target.
+	listReq := httptest.NewRequest(http.MethodPost, "/mcp", strings.NewReader(`{"jsonrpc":"2.0","id":1,"method":"tools/list"}`))
+	listReq.Header.Set("Content-Type", "application/json")
+	listReq.Header.Set("Accept", "application/json, text/event-stream")
+	listReq.Header.Set("Authorization", "Bearer "+token)
+	listRec := httptest.NewRecorder()
+	srv.Routes().ServeHTTP(listRec, listReq)
+	var listed struct {
+		Result struct {
+			Tools []struct {
+				Name        string `json:"name"`
+				Annotations struct {
+					ReadOnly bool `json:"readOnlyHint"`
+				} `json:"annotations"`
+			} `json:"tools"`
+		} `json:"result"`
+	}
+	if err := json.Unmarshal(listRec.Body.Bytes(), &listed); err != nil || len(listed.Result.Tools) != 15 {
+		t.Fatalf("tools/list = %d tools, err %v: %s", len(listed.Result.Tools), err, listRec.Body.String())
+	}
+	actions := map[string]bool{"trigger_backup": true, "retry_failed_backups": true, "test_connection": true, "refresh_licenses": true, "refresh_ipam": true}
+	for _, tool := range listed.Result.Tools {
+		if tool.Annotations.ReadOnly == actions[tool.Name] {
+			t.Errorf("tool %s readOnlyHint = %t", tool.Name, tool.Annotations.ReadOnly)
+		}
+	}
+	for _, tc := range [][3]string{
+		{"trigger_backup", `{"firewall_id":99}`, "not found"},
+		{"refresh_licenses", `{"firewall_id":99}`, "not found"},
+		{"retry_failed_backups", `{}`, `\"queued\":0`},
+	} {
+		if code, body := mcpCall(t, srv, token, tc[0], tc[1]); code != http.StatusOK || !strings.Contains(body, tc[2]) {
+			t.Errorf("%s = %d %s, want %q", tc[0], code, body, tc[2])
+		}
+	}
+
 	// A second search is served from the cache until a newer backup arrives.
 	fwDir := filepath.Join(srv.cfg.BackupDir, "1")
 	if err := os.WriteFile(filepath.Join(fwDir, "2026-07-08_00-00-00.conf"), []byte("garbage"), 0o600); err != nil {
