@@ -48,6 +48,7 @@ var germanPageText = map[string]string{
 	"Counts per field: top talkers, top denied sources, most blocked applications or attacks, logins per user": "Zählungen je Feld: Top-Talker, häufigste abgelehnte Quellen, meistblockierte Anwendungen oder Angriffe, Anmeldungen je Benutzer",
 	"Log events by topic: VPN (SSL and IPsec), VPN problems, admin and user logins, failed logins, configuration changes, traffic and denied traffic, security (IPS, antivirus, web filter, application control, DNS, email, DLP, WAF), system problems, critical events, interfaces, routing, Wi-Fi, SD-WAN, HA, DHCP, switches": "Log-Ereignisse nach Thema: VPN (SSL und IPsec), VPN-Probleme, Admin- und Benutzeranmeldungen, fehlgeschlagene Anmeldungen, Konfigurationsänderungen, Datenverkehr und abgelehnter Datenverkehr, Sicherheit (IPS, Antivirus, Webfilter, Anwendungskontrolle, DNS, E-Mail, DLP, WAF), Systemprobleme, kritische Ereignisse, Schnittstellen, Routing, WLAN, SD-WAN, HA, DHCP, Switches",
 	"Whether an IP address reached any firewall, per firewall and action": "Ob eine IP-Adresse eine Firewall erreicht hat, je Firewall und Aktion",
+	"What was changed in the configuration, when and by whom":             "Was an der Konfiguration geändert wurde, wann und von wem",
 	"Free Graylog search": "Freie Graylog-Suche",
 	"Available tools":     "Verfügbare Werkzeuge",
 	"Tool":                "Werkzeug",

@@ -37,6 +37,7 @@ func (s *Server) mcpRegisterGraylogTools(srv *mcp.Server) {
 	mcpTool(s, srv, "get_client_history", "Connection log of one client device from Graylog: switch-port MAC add/move/delete, Wi-Fi association and roaming, DHCP and authentication events, newest first. Client is a MAC or IP address.", s.mcpClientHistory)
 	mcpTool(s, srv, "get_user_history", "Connection log of one user from Graylog: VPN logins, Wi-Fi and wired 802.1X authentication and firewall authentication (FSSO, captive portal), newest first. The user name is matched exactly, including case.", s.mcpUserHistory)
 	mcpTool(s, srv, "list_network_issues", "Switch and network problems: blocked ports (STP, BPDU/loop/root guard), ports with error counters, flapping ports, guard events and VPN tunnels that are down. With firewall_id it adds live events from Graylog; without it, it lists the stored issues of the whole fleet.", s.mcpNetworkIssues)
+	mcpTool(s, srv, "get_config_changes", "What was changed in the configuration and by whom: each change with time, administrator, source (GUI, SSH, API), configuration path, object and changed attributes, newest first. Firewall is a name or part of it; omit it for the whole fleet. Set hours to the period asked for: 24 for today, 168 for the past week, up to 720 for the past 30 days. For the full before/after text use compare_backups.", s.mcpConfigChanges)
 	mcpTool(s, srv, "trace_ip", "Check whether an IP address reached any firewall: counts the log messages with this address as source, destination or VPN peer per firewall log source and action (accept, deny, ...), with the time it was last seen. Use it for questions like: did this attacker IP touch any customer firewall?", s.mcpTraceIP)
 	mcpTool(s, srv, "get_log_events", "Log events of one topic from Graylog, newest first. Category is one of: "+strings.Join(mcpLogCategoryNames(), ", ")+". vpn_issues lists tunnel-down, negotiation and SSL-VPN login failures; system_issues lists warnings and errors (interfaces, HA, resources); critical lists the most severe events of any type; routing covers BGP and OSPF. Optionally limit to one firewall and to events that mention a text (IP address, user, tunnel or interface name).", s.mcpLogEvents)
 	mcpTool(s, srv, "summarize_logs", "Count log messages grouped by one to three fields, largest first: top talkers, top denied sources, most blocked applications or attacks, VPN logins per user, events per firewall. Choose a category (as in get_log_events) or a free Graylog query, and the fields to group by.", s.mcpSummarizeLogs)
@@ -230,6 +231,52 @@ func (s *Server) mcpUserHistory(ctx context.Context, in mcpUserHistoryInput) (mc
 	}
 	query := mcpAnyField(user, "user", "xauthuser", "unauthuser", "dstuser") + ` AND NOT type:"traffic"`
 	return s.mcpScopedSearch(ctx, in.FirewallID, query, max(in.Days, 1)*24, in.Limit, false)
+}
+
+type mcpConfigChangesInput struct {
+	Firewall string `json:"firewall,omitempty" jsonschema:"firewall name or part of it; omit for the whole fleet"`
+	Contains string `json:"contains,omitempty" jsonschema:"only changes whose log line contains this text, e.g. an administrator, object or path such as firewall.policy"`
+	Hours    int    `json:"hours,omitempty" jsonschema:"how far back to search: 24 = past day (default), 168 = past week, maximum 720 = 30 days"`
+	Limit    int    `json:"limit,omitempty" jsonschema:"maximum changes (default 200, maximum 500)"`
+}
+
+// mcpConfigChangeFields are the log fields that describe one change.
+var mcpConfigChangeFields = []string{"timestamp", "source", "user", "ui", "action", "cfgpath", "cfgobj", "cfgattr", "msg", "logdesc", "vd"}
+
+func (s *Server) mcpConfigChanges(ctx context.Context, in mcpConfigChangesInput) (mcpLogRows, error) {
+	out := mcpLogRows{Rows: []map[string]any{}}
+	query, err := mcpCategoryQuery("config_changes", in.Contains)
+	if err != nil {
+		return out, err
+	}
+	firewallID := 0
+	if name := strings.ToLower(strings.TrimSpace(in.Firewall)); name != "" {
+		refs, err := s.mcpRefs(ctx, 0)
+		if err != nil {
+			return out, err
+		}
+		var matches []string
+		for _, ref := range refs {
+			if strings.Contains(strings.ToLower(ref.FQDN), name) {
+				firewallID = ref.ID
+				matches = append(matches, ref.FQDN)
+			}
+		}
+		if len(matches) != 1 {
+			return out, fmt.Errorf("firewall %q matches %d firewalls %v; give a unique name", in.Firewall, len(matches), matches)
+		}
+	}
+	found, err := s.mcpScopedSearch(ctx, firewallID, query, in.Hours, in.Limit, false)
+	for i, row := range found.Rows {
+		change := make(map[string]any, len(mcpConfigChangeFields))
+		for _, field := range mcpConfigChangeFields {
+			if value, ok := row[field]; ok {
+				change[field] = value
+			}
+		}
+		found.Rows[i] = change
+	}
+	return found, err
 }
 
 type mcpTraceIPInput struct {

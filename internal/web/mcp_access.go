@@ -156,6 +156,7 @@ func (s *Server) mcpToolList() []mcpToolInfo {
 			{"get_client_history", "Connection log of one client (MAC or IP)"},
 			{"get_user_history", "Connection log of one user (VPN, 802.1X, firewall login)"},
 			{"list_network_issues", "Blocked, faulty or flapping switch ports and VPN tunnels that are down"},
+			{"get_config_changes", "What was changed in the configuration, when and by whom"},
 			{"trace_ip", "Whether an IP address reached any firewall, per firewall and action"},
 			{"get_log_events", "Log events by topic: VPN (SSL and IPsec), VPN problems, admin and user logins, failed logins, configuration changes, traffic and denied traffic, security (IPS, antivirus, web filter, application control, DNS, email, DLP, WAF), system problems, critical events, interfaces, routing, Wi-Fi, SD-WAN, HA, DHCP, switches"},
 			{"summarize_logs", "Counts per field: top talkers, top denied sources, most blocked applications or attacks, logins per user"},
