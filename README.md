@@ -204,6 +204,7 @@ has been replaced.
 
 - 🛡️ **Firewall Management**: Register and monitor multiple firewalls, each with its own credentials, SSH port, retention count, and backup schedule. Add them individually or in bulk via CSV.
 - ⏰ **Automated Scheduling**: Cron or interval-based backups, with staggered runs on startup to avoid traffic spikes. Trigger any backup on demand and test connectivity from the UI.
+- 🤖 **MCP Server**: Optional read-only [MCP endpoint](#-mcp-server) so AI clients can search every configuration for port forwardings, run full-text searches, and read audit, license, IPAM and backup data.
 - 🔐 **Hardened Security**:
   - **AES-256-GCM at rest**: Mandatory authenticated encryption for every stored backup, firewall SSH password and admin TOTP secret, including startup migration of legacy plaintext data.
   - **Persistent SSH identities**: Unknown FortiGate keys are learned on first use and stored in an application-managed OpenSSH `known_hosts` file. Changed keys require explicit acceptance in the firewall UI by default. Set `SSH_AUTO_ACCEPT_CHANGED_KEYS=true` to automatically accept, persist, and log changed keys, including HA failover and failback. Automatic acceptance also trusts unexpected replacement keys and does not protect against server impersonation through a changed key.
@@ -383,6 +384,12 @@ Mail delivery requires STARTTLS and selects `AUTH PLAIN` or `AUTH LOGIN` from th
 | `ADM_VPN_DSV_ALLOWED_CIDRS` | *(Unset)* | Comma-separated CIDRs/IPs allowed to read the DSV feed (client IP resolved like the login limiter). |
 | `ALLOW_INSECURE_HTTP_INTEGRATIONS` | `false` | `GRAYLOG_URL`, `HOOKWISE_URL` and `FGT_CONFTAIL_HOOKWISE_URL` must use `https://`; set `true` to permit plain `http://` (API tokens are then sent in cleartext). |
 
+### MCP Server (AI clients)
+| Variable | Default Value | Description |
+| :--- | :--- | :--- |
+| `MCP_TOKEN` / `MCP_TOKEN_FILE` | *(Unset — endpoint disabled)* | Enables the read-only MCP endpoint at `/mcp` and is its bearer token (minimum 32 bytes, e.g. `openssl rand -hex 32`). The token grants operator-level read access to derived configuration data. |
+| `MCP_ALLOWED_CIDRS` | *(Unset)* | Comma-separated CIDRs/IPs allowed to call `/mcp` (client IP resolved like the login limiter). |
+
 ### Extension: Automatic Firewall Reports
 
 | Variable | Default | Description |
@@ -500,6 +507,30 @@ Requires `GRAYLOG_URL` / `GRAYLOG_TOKEN` (above) — the analysis runs as server
 | `EXT_FGT_CONFCONV` | `false` | Enable the Configuration Conversions extension. |
 
 ---
+
+## 🤖 MCP Server
+
+FortiSafe ships a built-in [Model Context Protocol](https://modelcontextprotocol.io) server (Streamable HTTP, stateless) so AI clients can query the fleet. It is disabled until `MCP_TOKEN` is set and every tool is read-only; each call is written to the activity log as user `mcp`.
+
+| Tool | Purpose |
+| :--- | :--- |
+| `list_firewalls` | Managed firewalls with id, status and last backup. |
+| `search_port_forwardings` | Port forwardings / virtual IPs (DNAT) across all newest configs: external address and port, backend, referencing policies, effective outcome. |
+| `search_configs` | Full-text search (`*` wildcard) over all newest configs. |
+| `get_firewall_inventory` | Parsed interfaces, routes, policies, zones, VPNs, addresses, DHCP, SD-WAN, HA, switches, APs, SSIDs of one firewall. |
+| `get_audit_findings` | Hardening findings, CVEs, compliance scores and upgrade path of one firewall. |
+| `list_backups` / `compare_backups` | Stored backups of a firewall and a line diff between two of them. |
+| `list_backup_errors` | Firewalls whose last backup failed. |
+| `list_licenses` | FortiGuard entitlement expiry, serial, model and firmware per firewall. |
+| `find_ip` | Where an IP, subnet or name is used across the fleet (IPAM). |
+
+Encrypted secrets (`ENC …` values) are redacted from search and diff output; other configuration content (addresses, names, SNMP communities, comments) is sent to the connected AI client as-is, so only connect clients you trust with it.
+
+```bash
+# Claude Code
+claude mcp add --transport http fortisafe https://fortisafe.example.com/mcp \
+  --header "Authorization: Bearer $MCP_TOKEN"
+```
 
 ## 🔌 Modules & Extensions
 

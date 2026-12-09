@@ -432,6 +432,10 @@ func (s *Server) Routes() chi.Router {
 	r.HandleFunc("/login", s.handleLogin)
 	r.Get("/healthz", s.handleHealthz)
 	r.Get("/readyz", s.handleReadyz)
+	// MCP endpoint for AI clients: bearer-token authenticated, off unless MCP_TOKEN is set.
+	if s.cfg.MCPToken != "" {
+		r.Handle("/mcp", s.mcpHandler())
+	}
 	// Shared topology views: access is granted by an unguessable token.
 	r.Get("/topology/shared/{token}", s.handleTopologyShared)
 	r.Get("/topology/shared/{token}/data", s.handleTopologySharedData)

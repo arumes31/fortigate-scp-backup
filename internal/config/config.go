@@ -103,6 +103,10 @@ type Config struct {
 	// the Graylog DSV feed. AdmVpnDSVAllowedCIDRs restricts it by peer address.
 	AdmVpnDSVToken        string
 	AdmVpnDSVAllowedCIDRs string
+	// MCPToken enables the read-only MCP endpoint (/mcp) and is its bearer
+	// token; MCPAllowedCIDRs additionally restricts it by peer address.
+	MCPToken        string
+	MCPAllowedCIDRs string
 	// AllowInsecureHTTPIntegrations permits plain http:// Graylog/HookWise URLs.
 	// Off by default so API tokens are never sent in cleartext.
 	AllowInsecureHTTPIntegrations bool
@@ -248,6 +252,8 @@ func Load(logger *slog.Logger) *Config {
 
 		AdmVpnDSVToken:                secretEnv("ADM_VPN_DSV_TOKEN", logger),
 		AdmVpnDSVAllowedCIDRs:         os.Getenv("ADM_VPN_DSV_ALLOWED_CIDRS"),
+		MCPToken:                      secretEnv("MCP_TOKEN", logger),
+		MCPAllowedCIDRs:               os.Getenv("MCP_ALLOWED_CIDRS"),
 		AllowInsecureHTTPIntegrations: boolenv("ALLOW_INSECURE_HTTP_INTEGRATIONS", false),
 
 		ExtFgtConfTail:            boolenv("EXT_FGT_CONFTAIL", false),
@@ -351,6 +357,12 @@ func (c *Config) ValidateRuntime() error {
 	}
 	if _, err := netutil.ParseCIDRList(c.AdmVpnDSVAllowedCIDRs); err != nil {
 		errs = append(errs, fmt.Errorf("ADM_VPN_DSV_ALLOWED_CIDRS: %w", err))
+	}
+	if c.MCPToken != "" && len(c.MCPToken) < 32 {
+		errs = append(errs, errors.New("MCP_TOKEN or MCP_TOKEN_FILE must contain at least 32 bytes"))
+	}
+	if _, err := netutil.ParseCIDRList(c.MCPAllowedCIDRs); err != nil {
+		errs = append(errs, fmt.Errorf("MCP_ALLOWED_CIDRS: %w", err))
 	}
 	for _, integration := range []struct{ name, value string }{
 		{"GRAYLOG_URL", c.GraylogURL},
