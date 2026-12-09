@@ -389,7 +389,7 @@ Mail delivery requires STARTTLS and selects `AUTH PLAIN` or `AUTH LOGIN` from th
 | :--- | :--- | :--- |
 | `MCP_ENABLED` | `false` | Serve the MCP endpoint at `/mcp` and show the **MCP access** page, where each operator creates personal tokens and finds the setup guide. |
 | `MCP_WRITE_TOOLS` | `true` | Offer the action tools (`trigger_backup`, `retry_failed_backups`, `test_connection`, `refresh_licenses`, `refresh_ipam`). Set `false` to make MCP strictly read-only. |
-| `MCP_GRAYLOG_TOOLS` | `false` | Offer the Graylog tools (`find_device`, `get_client_history`, `get_user_history`, `list_network_issues`, `search_logs`). Needs `GRAYLOG_URL` and `GRAYLOG_TOKEN`. `search_logs` can read every log the Graylog token can read, so give the token only the streams MCP users may see. |
+| `MCP_GRAYLOG_TOOLS` | `false` | Offer the Graylog tools (`find_device`, `get_client_history`, `get_user_history`, `list_network_issues`, `trace_ip`, `get_log_events`, `search_logs`). Needs `GRAYLOG_URL` and `GRAYLOG_TOKEN`. `search_logs` can read every log the Graylog token can read, so give the token only the streams MCP users may see. |
 | `MCP_ALLOWED_CIDRS` | *(Unset)* | Comma-separated CIDRs/IPs allowed to call `/mcp` (client IP resolved like the login limiter). |
 | `MCP_PUBLIC_URL` | *(Unset)* | External `https://` base URL of this instance (no path). Shown in the setup guide; required for Entra sign-in. |
 | `MCP_ENTRA_TENANT_ID` | *(Unset)* | Microsoft Entra tenant GUID. With `MCP_ENTRA_CLIENT_ID`, enables OAuth sign-in with the Entra user. |
@@ -540,6 +540,8 @@ Read-only viewers cannot use MCP; a user who signs in as a viewer (for example a
 | `get_client_history` | **Graylog:** connection log of one client MAC or IP (switch-port, Wi-Fi, DHCP, authentication events), up to 30 days. |
 | `get_user_history` | **Graylog:** connection log of one user (VPN, 802.1X, firewall authentication), up to 30 days. |
 | `list_network_issues` | **Graylog:** blocked ports, port errors, flapping ports, guard events and VPN tunnels that are down. |
+| `trace_ip` | **Graylog:** whether an IP reached any firewall: message counts per firewall and action, with last-seen time. |
+| `get_log_events` | **Graylog:** events by topic: `vpn`, `vpn_issues`, `admin_logins`, `config_changes`, `security`, `denied_traffic`, `system_issues`, `wifi`, `sdwan`, `ha`, `dhcp`, `auth_failures`, `switch`. |
 | `search_logs` | **Graylog:** free Graylog query, up to 30 days and 500 messages. |
 | `trigger_backup` | **Action:** start a backup of one firewall now. |
 | `retry_failed_backups` | **Action:** start a backup for every firewall whose last backup failed. |

@@ -1,8 +1,10 @@
 package web
 
 import (
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -12,6 +14,16 @@ func TestMCPGraylogTools(t *testing.T) {
 	graylog := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if user, _, ok := r.BasicAuth(); !ok || user != "graylog-token" {
 			w.WriteHeader(http.StatusUnauthorized)
+			return
+		}
+		if r.URL.Path == "/api/search/aggregate" {
+			var body struct {
+				Query     string
+				Timerange struct{ Range int }
+			}
+			_ = json.NewDecoder(r.Body).Decode(&body)
+			query, rangeSec = body.Query, strconv.Itoa(body.Timerange.Range)
+			_, _ = w.Write([]byte(`{"schema":[{"column_type":"grouping","field":"source"},{"column_type":"grouping","field":"action"},{"column_type":"metric","function":"count"},{"column_type":"metric","function":"latest","field":"timestamp"}],"datarows":[["fw1","deny",42,"2026-07-08T10:00:00.000Z"]]}`))
 			return
 		}
 		query, rangeSec = r.URL.Query().Get("query"), r.URL.Query().Get("range")
@@ -41,6 +53,9 @@ func TestMCPGraylogTools(t *testing.T) {
 		{"get_client_history", `{"client":"AA-BB-CC-DD-EE-FF","days":2}`, `macaddr:"aa:bb:cc:dd:ee:ff") AND NOT type:"traffic"`, "172800", `aa:bb:cc:dd:ee:ff`, "raw line"},
 		{"get_client_history", `{"client":"10.0.0.5"}`, `assignedip:"10.0.0.5"`, "86400", `rows`, "isError\":true"},
 		{"get_user_history", `{"user":"bob\" OR source:\"x","days":99}`, `xauthuser:"bob\" OR source:\"x"`, "2592000", `rows`, "isError\":true"},
+		{"get_log_events", `{"category":"vpn_issues","firewall_id":1,"contains":"to-hq\" OR x","days":7}`, `action:"tunnel-down"`, "604800", `rows`, "isError\":true"},
+		{"get_log_events", `{"category":"denied_traffic","contains":"10.0.0.5"}`, `(type:"traffic" AND action:"deny") AND "10.0.0.5"`, "86400", `rows`, "isError\":true"},
+		{"trace_ip", `{"ip":"203.0.113.9","days":3}`, `dstip:"203.0.113.9"`, "259200", `\"action\":\"deny\",\"count\":42`, "isError\":true"},
 		{"find_device", `{"query":"aabb.ccdd.eeff"}`, `mac:"aa:bb:cc:dd:ee:ff"`, "86400", "not in the stored inventory", "isError\":true"},
 		{"list_network_issues", `{"firewall_id":1}`, `source:"`, "86400", `\"issues\":[`, "isError\":true"},
 	} {
@@ -58,6 +73,8 @@ func TestMCPGraylogTools(t *testing.T) {
 		{"get_client_history", `{"client":"printer"}`, "MAC address or an IP"},
 		{"find_device", `{"query":"printer"}`, "needs a MAC or IP"},
 		{"list_network_issues", `{}`, "stored issues only"},
+		{"trace_ip", `{"ip":"not-an-ip"}`, "must be an IP address"},
+		{"get_log_events", `{"category":"nope"}`, "category must be one of: admin_logins, auth_failures"},
 	} {
 		if _, body := mcpCall(t, srv, token, tc[0], tc[1]); !strings.Contains(body, tc[2]) || query != "" {
 			t.Errorf("%s %s = %s (graylog query %q), want %q and no Graylog call", tc[0], tc[1], body, query, tc[2])

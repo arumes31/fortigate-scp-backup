@@ -119,8 +119,49 @@ type mcpAccessData struct {
 	Endpoint      string
 	Entra         bool
 	WriteTools    bool
+	Tools         []mcpToolInfo
 	EntraClientID string
 	EntraScope    string
+}
+
+// mcpToolInfo is one row of the tool overview on the access page.
+type mcpToolInfo struct{ Name, About string }
+
+// mcpToolList names the tools this server currently offers.
+func (s *Server) mcpToolList() []mcpToolInfo {
+	tools := []mcpToolInfo{
+		{"list_firewalls", "List the firewalls with their last backup"},
+		{"search_port_forwardings", "Find port forwardings (VIPs) across all configurations"},
+		{"search_configs", "Search the text of all configuration backups"},
+		{"get_firewall_inventory", "Interfaces, routes, policies and VPNs of one firewall"},
+		{"get_audit_findings", "Hardening findings and compliance scores"},
+		{"list_backups", "Backups of one firewall"},
+		{"compare_backups", "Differences between two backups"},
+		{"list_backup_errors", "Firewalls whose last backup failed"},
+		{"list_licenses", "Licenses and their expiry dates"},
+		{"find_ip", "Where an IP address or subnet is used"},
+	}
+	if s.cfg.MCPWriteTools {
+		tools = append(tools, []mcpToolInfo{
+			{"trigger_backup", "Start a backup of one firewall"},
+			{"retry_failed_backups", "Retry every failed backup"},
+			{"test_connection", "Test the SSH connection to one firewall"},
+			{"refresh_licenses", "Re-read the licenses of one firewall"},
+			{"refresh_ipam", "Recompute the IP address overview"},
+		}...)
+	}
+	if s.mcpGraylogEnabled() {
+		tools = append(tools, []mcpToolInfo{
+			{"find_device", "Where a MAC, IP, hostname or user is connected (switch and port, or access point)"},
+			{"get_client_history", "Connection log of one client (MAC or IP)"},
+			{"get_user_history", "Connection log of one user (VPN, 802.1X, firewall login)"},
+			{"list_network_issues", "Blocked, faulty or flapping switch ports and VPN tunnels that are down"},
+			{"trace_ip", "Whether an IP address reached any firewall, per firewall and action"},
+			{"get_log_events", "Log events by topic: VPN, VPN problems, admin logins, configuration changes, security, denied traffic, system problems, Wi-Fi, SD-WAN, HA, DHCP, failed logins, switches"},
+			{"search_logs", "Free Graylog search"},
+		}...)
+	}
+	return tools
 }
 
 // mcpEndpoint is the URL users paste into their MCP client.
@@ -142,6 +183,7 @@ func (s *Server) handleMCPAccess(w http.ResponseWriter, r *http.Request) {
 	data := mcpAccessData{
 		Base: s.base(r, "MCP access", "mcp"), ShowOwner: user.Role == models.RoleAdmin,
 		Endpoint: s.mcpEndpoint(r), Entra: s.mcpEntraConfigured(), WriteTools: s.cfg.MCPWriteTools,
+		Tools:         s.mcpToolList(),
 		EntraClientID: s.cfg.MCPEntraClientID, EntraScope: s.mcpEntraScopeURI(),
 	}
 	if r.Method == http.MethodPost {

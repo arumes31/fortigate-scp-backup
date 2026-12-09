@@ -61,6 +61,19 @@ bearer_token_env_var = "FORTISAFE_MCP_TOKEN"</code></pre></li>
 
 <div class="card pad-0">
     <div class="card-header">
+        <div><h2 class="mt-0 mb-0">{{L .Base.Lang "Available tools"}}</h2><p class="muted mt-0 mb-0">{{L .Base.Lang "What a connected AI client can do. Ask in plain language, for example: \"Where is MAC aa:bb:cc:dd:ee:ff connected?\" or \"Show the VPN problems of firewall X in the last week\"."}}</p></div>
+    </div>
+    <table class="data">
+        <thead><tr><th>{{L .Base.Lang "Tool"}}</th><th>{{L .Base.Lang "What it answers"}}</th></tr></thead>
+        <tbody>
+            {{range .Tools}}<tr><td><code>{{.Name}}</code></td><td>{{L $.Base.Lang .About}}</td></tr>
+            {{end}}
+        </tbody>
+    </table>
+</div>
+
+<div class="card pad-0">
+    <div class="card-header">
         <div><h2 class="mt-0 mb-0">{{L .Base.Lang "Access tokens"}}</h2><p class="muted mt-0 mb-0">{{L .Base.Lang "A token carries your MCP access. Revoke it when a device is lost or a colleague leaves."}}</p></div>
     </div>
     <form method="post" action="/mcp_access" class="toolbar mcp-token-form">

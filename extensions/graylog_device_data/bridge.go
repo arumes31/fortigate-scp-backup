@@ -142,3 +142,40 @@ func (r *Reader) PortEvents(fqdn string, rangeSec int) ([]StpEvent, error) {
 func (r *Reader) VpnStatuses(fqdn string, rangeSec int) ([]VpnStatus, error) {
 	return r.e.fetchVpnStatuses(fqdn, strconv.Itoa(rangeSec))
 }
+
+// CountBy counts the messages matching query per combination of the given
+// fields (Graylog aggregation), with the newest timestamp of each group. Rows
+// are keyed by field name plus "count" and "last_seen".
+func (r *Reader) CountBy(query string, rangeSec int, fields ...string) ([]map[string]any, error) {
+	body := aggregateRequest{
+		Query:     query,
+		Timerange: aggregateTimerange{Type: "relative", Range: rangeSec},
+		Metrics:   []aggregateMetric{{Function: "count"}, {Function: "latest", Field: "timestamp"}},
+	}
+	for _, field := range fields {
+		body.GroupBy = append(body.GroupBy, aggregateGroup{Field: field, Limit: 1000})
+	}
+	schema, datarows, err := r.e.queryGraylogAggregate(body, "MCP", "")
+	if err != nil {
+		return nil, err
+	}
+	out := make([]map[string]any, 0, len(datarows))
+	for _, datarow := range datarows {
+		row := map[string]any{}
+		for i, column := range schema {
+			if i >= len(datarow) {
+				break
+			}
+			switch {
+			case column.ColumnType == "grouping":
+				row[column.Field] = datarow[i]
+			case column.Function == "count":
+				row["count"] = datarow[i]
+			default:
+				row["last_seen"] = datarow[i]
+			}
+		}
+		out = append(out, row)
+	}
+	return out, nil
+}

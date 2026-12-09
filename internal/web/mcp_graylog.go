@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net/netip"
 	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -35,6 +36,8 @@ func (s *Server) mcpRegisterGraylogTools(srv *mcp.Server) {
 	mcpTool(s, srv, "get_client_history", "Connection log of one client device from Graylog: switch-port MAC add/move/delete, Wi-Fi association and roaming, DHCP and authentication events, newest first. Client is a MAC or IP address.", s.mcpClientHistory)
 	mcpTool(s, srv, "get_user_history", "Connection log of one user from Graylog: VPN logins, Wi-Fi and wired 802.1X authentication and firewall authentication (FSSO, captive portal), newest first. The user name is matched exactly, including case.", s.mcpUserHistory)
 	mcpTool(s, srv, "list_network_issues", "Switch and network problems: blocked ports (STP, BPDU/loop/root guard), ports with error counters, flapping ports, guard events and VPN tunnels that are down. With firewall_id it adds live events from Graylog; without it, it lists the stored issues of the whole fleet.", s.mcpNetworkIssues)
+	mcpTool(s, srv, "trace_ip", "Check whether an IP address reached any firewall: counts the log messages with this address as source, destination or VPN peer per firewall log source and action (accept, deny, ...), with the time it was last seen. Use it for questions like: did this attacker IP touch any customer firewall?", s.mcpTraceIP)
+	mcpTool(s, srv, "get_log_events", "Log events of one topic from Graylog, newest first. Category is one of: "+strings.Join(mcpLogCategoryNames(), ", ")+". vpn_issues lists tunnel-down, negotiation and SSL-VPN login failures; system_issues lists warnings and errors (interfaces, HA, resources). Optionally limit to one firewall and to events that mention a text (IP address, user, tunnel or interface name).", s.mcpLogEvents)
 	mcpTool(s, srv, "search_logs", "Run a free Graylog search (Graylog query syntax, e.g. srcip:\"10.0.0.5\" AND action:deny) and return the matching log messages, newest first. Optionally limit it to one firewall.", s.mcpSearchLogs)
 }
 
@@ -224,6 +227,85 @@ func (s *Server) mcpUserHistory(ctx context.Context, in mcpUserHistoryInput) (mc
 		return mcpLogRows{Rows: []map[string]any{}}, errors.New("user is required")
 	}
 	query := mcpAnyField(user, "user", "xauthuser", "unauthuser", "dstuser") + ` AND NOT type:"traffic"`
+	return s.mcpScopedSearch(ctx, in.FirewallID, query, max(in.Days, 1)*24, in.Limit, false)
+}
+
+type mcpTraceIPInput struct {
+	IP         string `json:"ip" jsonschema:"IP address to look for"`
+	FirewallID int    `json:"firewall_id,omitempty" jsonschema:"limit to one firewall; omit for the whole fleet"`
+	Days       int    `json:"days,omitempty" jsonschema:"how far back to search (default 1, maximum 30)"`
+}
+
+func (s *Server) mcpTraceIP(ctx context.Context, in mcpTraceIPInput) (mcpLogRows, error) {
+	out := mcpLogRows{Origin: "graylog", Rows: []map[string]any{}}
+	addr, err := netip.ParseAddr(strings.TrimSpace(in.IP))
+	if err != nil {
+		return out, errors.New("ip must be an IP address")
+	}
+	reader, err := graylogdevicedata.OpenReader(s.cfg, s.logger)
+	if err != nil {
+		return out, errors.New("device inventory unavailable")
+	}
+	defer reader.Close()
+	if out.Query, err = s.mcpFirewallClause(ctx, reader, in.FirewallID, mcpAnyField(addr.String(), "srcip", "dstip", "remip")); err != nil {
+		return out, err
+	}
+	rows, err := reader.CountBy(out.Query, min(max(in.Days, 1), mcpGraylogMaxDays)*86400, "source", "action")
+	if err != nil {
+		s.logger.Warn("mcp trace_ip: graylog aggregation failed", "err", err)
+		return out, fmt.Errorf("graylog search failed: %w", err)
+	}
+	out.Rows = rows
+	if len(rows) == 0 {
+		out.Note = "no log message with this address in the window"
+	}
+	return out, nil
+}
+
+// mcpLogCategories are the fixed Graylog filters behind get_log_events
+// (FortiOS log fields).
+var mcpLogCategories = map[string]string{
+	"vpn":            `subtype:"vpn"`,
+	"vpn_issues":     `subtype:"vpn" AND (status:"negotiate_error" OR status:"failure" OR action:"tunnel-down" OR action:"phase2-down" OR action:"ssl-login-fail" OR action:"dpd_failure" OR level:"error" OR level:"critical" OR level:"alert")`,
+	"admin_logins":   `type:"event" AND subtype:"system" AND (action:"login" OR action:"logout")`,
+	"config_changes": `type:"event" AND subtype:"system" AND cfgpath:*`,
+	"security":       `type:"utm"`,
+	"denied_traffic": `type:"traffic" AND action:"deny"`,
+	"system_issues":  `type:"event" AND subtype:"system" AND (level:"warning" OR level:"error" OR level:"critical" OR level:"alert" OR level:"emergency")`,
+	"wifi":           `subtype:"wireless"`,
+	"sdwan":          `subtype:"sdwan"`,
+	"ha":             `subtype:"ha"`,
+	"dhcp":           `type:"event" AND dhcp_msg:*`,
+	"auth_failures":  `(subtype:"user" AND status:"failure") OR action:"ssl-login-fail" OR (subtype:"system" AND action:"login" AND status:"failed")`,
+	"switch":         `subtype:"switch-controller"`,
+}
+
+func mcpLogCategoryNames() []string {
+	names := make([]string, 0, len(mcpLogCategories))
+	for name := range mcpLogCategories {
+		names = append(names, name)
+	}
+	slices.Sort(names)
+	return names
+}
+
+type mcpLogEventsInput struct {
+	Category   string `json:"category" jsonschema:"topic of the events, see the tool description"`
+	FirewallID int    `json:"firewall_id,omitempty" jsonschema:"limit to one firewall; omit for the whole fleet"`
+	Contains   string `json:"contains,omitempty" jsonschema:"only events whose log line contains this text, e.g. an IP address, user or tunnel name"`
+	Days       int    `json:"days,omitempty" jsonschema:"how far back to search (default 1, maximum 30)"`
+	Limit      int    `json:"limit,omitempty" jsonschema:"maximum events (default 200, maximum 500)"`
+}
+
+func (s *Server) mcpLogEvents(ctx context.Context, in mcpLogEventsInput) (mcpLogRows, error) {
+	query, ok := mcpLogCategories[strings.ToLower(strings.TrimSpace(in.Category))]
+	if !ok {
+		return mcpLogRows{Rows: []map[string]any{}}, errors.New("category must be one of: " + strings.Join(mcpLogCategoryNames(), ", "))
+	}
+	if contains := strings.TrimSpace(in.Contains); contains != "" {
+		// A bare quoted phrase searches the raw log line.
+		query = "(" + query + `) AND "` + graylogdevicedata.EscapeValue(contains) + `"`
+	}
 	return s.mcpScopedSearch(ctx, in.FirewallID, query, max(in.Days, 1)*24, in.Limit, false)
 }
 
