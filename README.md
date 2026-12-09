@@ -387,8 +387,12 @@ Mail delivery requires STARTTLS and selects `AUTH PLAIN` or `AUTH LOGIN` from th
 ### MCP Server (AI clients)
 | Variable | Default Value | Description |
 | :--- | :--- | :--- |
-| `MCP_TOKEN` / `MCP_TOKEN_FILE` | *(Unset — endpoint disabled)* | Enables the read-only MCP endpoint at `/mcp` and is its bearer token (minimum 32 bytes, e.g. `openssl rand -hex 32`). The token grants operator-level read access to derived configuration data. |
+| `MCP_ENABLED` | `false` | Serve the read-only MCP endpoint at `/mcp` and show the **MCP access** page, where each operator creates personal tokens and finds the setup guide. |
 | `MCP_ALLOWED_CIDRS` | *(Unset)* | Comma-separated CIDRs/IPs allowed to call `/mcp` (client IP resolved like the login limiter). |
+| `MCP_PUBLIC_URL` | *(Unset)* | External `https://` base URL of this instance (no path). Shown in the setup guide; required for Entra sign-in. |
+| `MCP_ENTRA_TENANT_ID` | *(Unset)* | Microsoft Entra tenant GUID. With `MCP_ENTRA_CLIENT_ID`, enables OAuth sign-in with the Entra user. |
+| `MCP_ENTRA_CLIENT_ID` | *(Unset)* | Application (client) ID of the Entra app registration; it is the required token audience. |
+| `MCP_ENTRA_SCOPE` | `mcp.access` | Delegated scope a token must carry (exposed as `api://<client-id>/<scope>`). |
 
 ### Extension: Automatic Firewall Reports
 
@@ -510,7 +514,14 @@ Requires `GRAYLOG_URL` / `GRAYLOG_TOKEN` (above) — the analysis runs as server
 
 ## 🤖 MCP Server
 
-FortiSafe ships a built-in [Model Context Protocol](https://modelcontextprotocol.io) server (Streamable HTTP, stateless) so AI clients can query the fleet. It is disabled until `MCP_TOKEN` is set and every tool is read-only; each call is written to the activity log as user `mcp`.
+FortiSafe ships a built-in [Model Context Protocol](https://modelcontextprotocol.io) server (Streamable HTTP, stateless) so AI clients can query the fleet. Set `MCP_ENABLED=true` to turn it on. Every tool is read-only and each call is written to the activity log under the calling user.
+
+**Access is per user.** Admins and operators open **MCP access** in the navigation, follow the built-in setup guide, and either
+
+- create a **personal access token** (shown once, stored as a SHA-256 hash, valid 30/90/365 days, revocable; admins see and revoke everyone's), or
+- **sign in with Microsoft Entra ID** (OAuth), when configured.
+
+Read-only viewers cannot use MCP.
 
 | Tool | Purpose |
 | :--- | :--- |
@@ -526,11 +537,18 @@ FortiSafe ships a built-in [Model Context Protocol](https://modelcontextprotocol
 
 Encrypted secrets (`ENC …` values) are redacted from search and diff output; other configuration content (addresses, names, SNMP communities, comments) is sent to the connected AI client as-is, so only connect clients you trust with it.
 
-```bash
-# Claude Code
-claude mcp add --transport http fortisafe https://fortisafe.example.com/mcp \
-  --header "Authorization: Bearer $MCP_TOKEN"
-```
+### Entra ID sign-in (optional)
+
+One app registration serves as both the API and the public client:
+
+1. **Entra admin center → App registrations → New registration** (single tenant).
+2. **Expose an API**: set the Application ID URI to `api://<client-id>` and add the scope `mcp.access` (admins and users can consent).
+3. **Manifest**: set `requestedAccessTokenVersion` to `2` (FortiSafe only accepts v2 tokens issued by your tenant).
+4. **Authentication → Add a platform → Mobile and desktop applications**: add the redirect URI your MCP client uses, e.g. `http://localhost:8765/callback` for Claude Code with `--callback-port 8765`.
+5. Recommended: in the matching **Enterprise application**, enable **Assignment required** and assign the users or groups allowed to use MCP. Every user who can obtain a token for this app gets operator-level read access.
+6. Set `MCP_ENTRA_TENANT_ID`, `MCP_ENTRA_CLIENT_ID` and `MCP_PUBLIC_URL`, then restart.
+
+FortiSafe validates signature, tenant issuer, audience, expiry and the `mcp.access` scope of every token, and publishes OAuth protected-resource metadata at `/.well-known/oauth-protected-resource` so clients discover the tenant automatically.
 
 ## 🔌 Modules & Extensions
 

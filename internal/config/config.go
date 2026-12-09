@@ -16,6 +16,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/google/uuid"
+
 	"github.com/arumes31/fortigate-scp-backup/internal/netutil"
 )
 
@@ -103,10 +105,17 @@ type Config struct {
 	// the Graylog DSV feed. AdmVpnDSVAllowedCIDRs restricts it by peer address.
 	AdmVpnDSVToken        string
 	AdmVpnDSVAllowedCIDRs string
-	// MCPToken enables the read-only MCP endpoint (/mcp) and is its bearer
-	// token; MCPAllowedCIDRs additionally restricts it by peer address.
-	MCPToken        string
-	MCPAllowedCIDRs string
+	// MCPEnabled serves the read-only MCP endpoint (/mcp). Callers
+	// authenticate with a personal token created in the UI or, when the Entra
+	// fields are set, with a Microsoft Entra ID access token.
+	// MCPAllowedCIDRs additionally restricts the endpoint by peer address;
+	// MCPPublicURL is the externally reachable base URL of this instance.
+	MCPEnabled       bool
+	MCPAllowedCIDRs  string
+	MCPPublicURL     string
+	MCPEntraTenantID string
+	MCPEntraClientID string
+	MCPEntraScope    string
 	// AllowInsecureHTTPIntegrations permits plain http:// Graylog/HookWise URLs.
 	// Off by default so API tokens are never sent in cleartext.
 	AllowInsecureHTTPIntegrations bool
@@ -252,8 +261,12 @@ func Load(logger *slog.Logger) *Config {
 
 		AdmVpnDSVToken:                secretEnv("ADM_VPN_DSV_TOKEN", logger),
 		AdmVpnDSVAllowedCIDRs:         os.Getenv("ADM_VPN_DSV_ALLOWED_CIDRS"),
-		MCPToken:                      secretEnv("MCP_TOKEN", logger),
+		MCPEnabled:                    boolenv("MCP_ENABLED", false),
 		MCPAllowedCIDRs:               os.Getenv("MCP_ALLOWED_CIDRS"),
+		MCPPublicURL:                  strings.TrimRight(strings.TrimSpace(os.Getenv("MCP_PUBLIC_URL")), "/"),
+		MCPEntraTenantID:              strings.ToLower(strings.TrimSpace(os.Getenv("MCP_ENTRA_TENANT_ID"))),
+		MCPEntraClientID:              strings.ToLower(strings.TrimSpace(os.Getenv("MCP_ENTRA_CLIENT_ID"))),
+		MCPEntraScope:                 getenv("MCP_ENTRA_SCOPE", "mcp.access"),
 		AllowInsecureHTTPIntegrations: boolenv("ALLOW_INSECURE_HTTP_INTEGRATIONS", false),
 
 		ExtFgtConfTail:            boolenv("EXT_FGT_CONFTAIL", false),
@@ -358,8 +371,14 @@ func (c *Config) ValidateRuntime() error {
 	if _, err := netutil.ParseCIDRList(c.AdmVpnDSVAllowedCIDRs); err != nil {
 		errs = append(errs, fmt.Errorf("ADM_VPN_DSV_ALLOWED_CIDRS: %w", err))
 	}
-	if c.MCPToken != "" && len(c.MCPToken) < 32 {
-		errs = append(errs, errors.New("MCP_TOKEN or MCP_TOKEN_FILE must contain at least 32 bytes"))
+	if c.MCPEntraTenantID != "" || c.MCPEntraClientID != "" {
+		// A fixed tenant GUID pins the token issuer; "common" would accept any tenant.
+		if uuid.Validate(c.MCPEntraTenantID) != nil || uuid.Validate(c.MCPEntraClientID) != nil {
+			errs = append(errs, errors.New("MCP_ENTRA_TENANT_ID and MCP_ENTRA_CLIENT_ID must both be GUIDs"))
+		}
+		if !strings.HasPrefix(c.MCPPublicURL, "https://") {
+			errs = append(errs, errors.New("MCP_PUBLIC_URL must be the https:// base URL of this instance when Entra sign-in is configured"))
+		}
 	}
 	if _, err := netutil.ParseCIDRList(c.MCPAllowedCIDRs); err != nil {
 		errs = append(errs, fmt.Errorf("MCP_ALLOWED_CIDRS: %w", err))

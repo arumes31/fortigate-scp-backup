@@ -2,25 +2,28 @@ package web
 
 import (
 	"context"
-	"crypto/subtle"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
 	"net/netip"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 
+	"github.com/modelcontextprotocol/go-sdk/auth"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
+	"github.com/modelcontextprotocol/go-sdk/oauthex"
 
 	"github.com/arumes31/fortigate-scp-backup/internal/fortiosconfig"
 	"github.com/arumes31/fortigate-scp-backup/internal/models"
 	"github.com/arumes31/fortigate-scp-backup/internal/netutil"
 )
 
-// The MCP endpoint (/mcp, enabled by MCP_TOKEN) exposes read-only fleet
-// queries to AI clients. Every tool reuses what the web UI already computes;
+// The MCP endpoint (/mcp, enabled by MCP_ENABLED) exposes read-only fleet
+// queries to AI clients. Callers authenticate per user: with a personal token
+// from the MCP access page, or with a Microsoft Entra ID access token. Every tool reuses what the web UI already computes;
 // none changes firewall or application state.
 
 const mcpDefaultLimit = 200
@@ -48,13 +51,17 @@ func mcpTime(t time.Time) string {
 // mcpTool registers one read-only tool; every call lands in the activity log.
 func mcpTool[In, Out any](s *Server, srv *mcp.Server, name, description string, fn func(context.Context, In) (Out, error)) {
 	mcp.AddTool(srv, &mcp.Tool{Name: name, Description: description, Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true}},
-		func(ctx context.Context, _ *mcp.CallToolRequest, in In) (*mcp.CallToolResult, Out, error) {
+		func(ctx context.Context, req *mcp.CallToolRequest, in In) (*mcp.CallToolResult, Out, error) {
+			actor := "mcp"
+			if req != nil && req.Extra != nil && req.Extra.TokenInfo != nil && req.Extra.TokenInfo.UserID != "" {
+				actor = req.Extra.TokenInfo.UserID
+			}
 			out, err := fn(ctx, in)
 			args, _ := json.Marshal(in)
 			if len(args) > 200 {
 				args = args[:200]
 			}
-			s.store.LogActivity("mcp", "MCP Tool Call", fmt.Sprintf("tool=%s args=%s ok=%t", name, args, err == nil))
+			s.store.LogActivity(actor, "MCP Tool Call", fmt.Sprintf("tool=%s args=%s ok=%t", name, args, err == nil))
 			return nil, out, err
 		})
 }
@@ -78,6 +85,12 @@ func (s *Server) mcpHandler() http.Handler {
 	// same-host reverse proxy; DNS rebinding cannot supply the bearer token.
 	handler := mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server { return srv },
 		&mcp.StreamableHTTPOptions{Stateless: true, JSONResponse: true, DisableLocalhostProtection: true})
+	options := &auth.RequireBearerTokenOptions{ClockSkew: time.Minute}
+	if s.mcpEntraConfigured() {
+		// Points OAuth-capable clients at the Entra sign-in on a 401.
+		options.ResourceMetadataURL = s.cfg.MCPPublicURL + "/.well-known/oauth-protected-resource"
+	}
+	authenticated := auth.RequireBearerToken(s.mcpVerify, options)(handler)
 	allowed, _ := netutil.ParseCIDRList(s.cfg.MCPAllowedCIDRs) // validated at startup
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		ip := clientIP(r, s.cfg.TrustProxyHeaders)
@@ -86,15 +99,65 @@ func (s *Server) mcpHandler() http.Handler {
 			http.Error(w, "Forbidden", http.StatusForbidden)
 			return
 		}
-		token, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
-		if !ok || subtle.ConstantTimeCompare([]byte(token), []byte(s.cfg.MCPToken)) != 1 {
-			s.logger.Warn("mcp request with missing or invalid token", "ip", ip)
-			w.Header().Set("WWW-Authenticate", "Bearer")
-			http.Error(w, "Unauthorized", http.StatusUnauthorized)
-			return
-		}
-		handler.ServeHTTP(w, r)
+		authenticated.ServeHTTP(w, r)
 	})
+}
+
+func (s *Server) mcpEntraConfigured() bool {
+	return s.cfg.MCPEntraTenantID != "" && s.cfg.MCPEntraClientID != ""
+}
+
+// mcpEntraScopeURI is the delegated scope clients request from Entra.
+func (s *Server) mcpEntraScopeURI() string {
+	return "api://" + s.cfg.MCPEntraClientID + "/" + s.cfg.MCPEntraScope
+}
+
+// mcpResourceMetadata serves the RFC 9728 document that tells MCP clients
+// which authorization server (the Entra tenant) issues tokens for /mcp.
+func (s *Server) mcpResourceMetadata() http.Handler {
+	return auth.ProtectedResourceMetadataHandler(&oauthex.ProtectedResourceMetadata{
+		Resource:               s.cfg.MCPPublicURL + "/mcp",
+		AuthorizationServers:   []string{"https://login.microsoftonline.com/" + s.cfg.MCPEntraTenantID + "/v2.0"},
+		ScopesSupported:        []string{s.mcpEntraScopeURI()},
+		BearerMethodsSupported: []string{"header"},
+		ResourceName:           "FortiSafe",
+	})
+}
+
+// mcpVerify authenticates one /mcp request and names the calling user.
+func (s *Server) mcpVerify(ctx context.Context, token string, _ *http.Request) (*auth.TokenInfo, error) {
+	if strings.HasPrefix(token, mcpTokenPrefix) {
+		return s.mcpVerifyPersonalToken(token)
+	}
+	if s.mcpEntra == nil {
+		return nil, auth.ErrInvalidToken
+	}
+	// Verifies signature, issuer (the configured tenant), audience and expiry.
+	verified, err := s.mcpEntra.Verify(ctx, token)
+	if err != nil {
+		return nil, fmt.Errorf("%w: %v", auth.ErrInvalidToken, err)
+	}
+	var claims struct {
+		Scopes   string `json:"scp"`
+		Username string `json:"preferred_username"`
+		ObjectID string `json:"oid"`
+	}
+	if err := verified.Claims(&claims); err != nil {
+		return nil, auth.ErrInvalidToken
+	}
+	// Requiring the delegated scope also rejects app-only tokens (no scp claim).
+	scopes := strings.Fields(claims.Scopes)
+	if !slices.Contains(scopes, s.cfg.MCPEntraScope) {
+		return nil, fmt.Errorf("%w: missing scope", auth.ErrInvalidToken)
+	}
+	user := claims.Username
+	if user == "" {
+		user = claims.ObjectID
+	}
+	if user == "" {
+		return nil, auth.ErrInvalidToken
+	}
+	return &auth.TokenInfo{UserID: user, Scopes: scopes, Expiration: verified.Expiry}, nil
 }
 
 // mcpRefs returns the firewalls a fleet-wide tool should scan.

@@ -1,0 +1,91 @@
+{{define "content"}}
+<h1 class="page-title"><span class="accent-bar"></span>{{L .Base.Lang "MCP access"}}</h1>
+
+{{if .Error}}<div class="alert alert-error" role="alert">{{.Error}}</div>{{end}}
+{{if .NewToken}}
+<div class="alert alert-success" role="status">
+    <p class="mt-0"><strong>{{L .Base.Lang "Your new token. Copy it now: it is not shown again."}}</strong></p>
+    <code id="mcp-new-token">{{.NewToken}}</code>
+    <button class="btn btn-sm" type="button" data-copy-target="mcp-new-token" data-copy-feedback="mcp-new-token-feedback" data-copy-success="{{L .Base.Lang "Token copied"}}">{{L .Base.Lang "Copy"}}</button>
+    <span id="mcp-new-token-feedback" class="muted" data-feedback></span>
+</div>
+{{end}}
+
+<div class="card">
+    <div class="card-header">
+        <div><h2 class="mt-0 mb-0">{{L .Base.Lang "Connect an AI client"}}</h2><p class="muted mt-0 mb-0">{{L .Base.Lang "FortiSafe offers its fleet data to AI clients through the Model Context Protocol (MCP). Access is read-only and every tool call is recorded in the activity log under your name."}}</p></div>
+    </div>
+    <p>{{L .Base.Lang "Server URL"}}: <code id="mcp-endpoint">{{.Endpoint}}</code>
+        <button class="btn btn-sm" type="button" data-copy-target="mcp-endpoint" data-copy-feedback="mcp-endpoint-feedback" data-copy-success="{{L .Base.Lang "URL copied"}}">{{L .Base.Lang "Copy"}}</button>
+        <span id="mcp-endpoint-feedback" class="muted" data-feedback></span></p>
+
+    <h3>{{L .Base.Lang "Option 1: personal access token"}}</h3>
+    <ol>
+        <li>{{L .Base.Lang "Create a token below and copy it."}}</li>
+        <li>{{L .Base.Lang "Add the server to your client and send the token as a bearer header. Claude Code:"}}
+            <pre><code id="mcp-cmd-token">claude mcp add --transport http fortisafe {{.Endpoint}} --header "Authorization: Bearer {{if .NewToken}}{{.NewToken}}{{else}}YOUR_TOKEN{{end}}"</code></pre>
+            <button class="btn btn-sm" type="button" data-copy-target="mcp-cmd-token" data-copy-feedback="mcp-cmd-token-feedback" data-copy-success="{{L .Base.Lang "Command copied"}}">{{L .Base.Lang "Copy"}}</button>
+            <span id="mcp-cmd-token-feedback" class="muted" data-feedback></span></li>
+        <li>{{L .Base.Lang "Other clients: configure a Streamable HTTP server with this URL and the header shown here."}}
+            <pre><code>{"mcpServers": {"fortisafe": {"type": "http", "url": "{{.Endpoint}}", "headers": {"Authorization": "Bearer YOUR_TOKEN"}}}}</code></pre></li>
+        <li>{{L .Base.Lang "Ask the client, for example: \"Search all firewalls for port forwardings to 10.0.0.5\"."}}</li>
+    </ol>
+
+    {{if .Entra}}
+    <h3>{{L .Base.Lang "Option 2: sign in with Microsoft Entra ID"}}</h3>
+    <ol>
+        <li>{{L .Base.Lang "Add the server with the application (client) ID; no token is needed. Claude Code:"}}
+            <pre><code id="mcp-cmd-entra">claude mcp add --transport http --client-id {{.EntraClientID}} --callback-port 8765 fortisafe {{.Endpoint}}</code></pre>
+            <button class="btn btn-sm" type="button" data-copy-target="mcp-cmd-entra" data-copy-feedback="mcp-cmd-entra-feedback" data-copy-success="{{L .Base.Lang "Command copied"}}">{{L .Base.Lang "Copy"}}</button>
+            <span id="mcp-cmd-entra-feedback" class="muted" data-feedback></span></li>
+        <li>{{L .Base.Lang "Run /mcp in Claude Code, select fortisafe and sign in with your Microsoft account in the browser."}}</li>
+        <li>{{L .Base.Lang "Other clients: use OAuth with this client ID and request this scope:"}} <code>{{.EntraScope}}</code></li>
+    </ol>
+    {{end}}
+</div>
+
+<div class="card pad-0">
+    <div class="card-header">
+        <div><h2 class="mt-0 mb-0">{{L .Base.Lang "Access tokens"}}</h2><p class="muted mt-0 mb-0">{{L .Base.Lang "A token carries your read access. Revoke it when a device is lost or a colleague leaves."}}</p></div>
+    </div>
+    <form method="post" action="/mcp_access" class="toolbar">
+        {{template "csrf" .Base.CSRFToken}}
+        <div class="field">
+            <label for="mcp-token-name">{{L .Base.Lang "Token name"}}</label>
+            <input type="text" id="mcp-token-name" name="name" maxlength="64" placeholder="{{L .Base.Lang "e.g. Claude Code on my laptop"}}">
+        </div>
+        <div class="field">
+            <label for="mcp-token-days">{{L .Base.Lang "Valid for"}}</label>
+            <select id="mcp-token-days" name="days">
+                <option value="30">30 {{L .Base.Lang "days"}}</option>
+                <option value="90" selected>90 {{L .Base.Lang "days"}}</option>
+                <option value="365">365 {{L .Base.Lang "days"}}</option>
+            </select>
+        </div>
+        <button type="submit" class="btn btn-primary">{{L .Base.Lang "Create token"}}</button>
+    </form>
+    {{if .Tokens}}
+    <div class="table-wrap">
+        <table class="data">
+            <thead>
+                <tr>{{if .ShowOwner}}<th>{{L .Base.Lang "User"}}</th>{{end}}<th>{{L .Base.Lang "Token name"}}</th><th>{{L .Base.Lang "Created"}}</th><th>{{L .Base.Lang "Expires"}}</th><th>{{L .Base.Lang "Last used"}}</th><th>{{L .Base.Lang "Action"}}</th></tr>
+            </thead>
+            <tbody>
+            {{range .Tokens}}
+                <tr>
+                    {{if $.ShowOwner}}<td>{{.Username}}</td>{{end}}
+                    <td>{{.Name}}</td>
+                    <td><time datetime="{{fmtMachineTime .CreatedAt}}">{{fmtTime .CreatedAt}}</time></td>
+                    <td><time datetime="{{fmtMachineTime .ExpiresAt}}">{{fmtTime .ExpiresAt}}</time>{{if .Expired}} <span class="pill pill-failed">{{L $.Base.Lang "Expired"}}</span>{{end}}</td>
+                    <td>{{if isZero .LastUsed}}<span class="muted">{{L $.Base.Lang "Never"}}</span>{{else}}<time datetime="{{fmtMachineTime .LastUsed}}">{{fmtTime .LastUsed}}</time>{{end}}</td>
+                    <td><form method="post" action="/mcp_access/revoke">{{template "csrf" $.Base.CSRFToken}}<input type="hidden" name="id" value="{{.ID}}"><button type="submit" class="btn btn-sm">{{L $.Base.Lang "Revoke"}}</button></form></td>
+                </tr>
+            {{end}}
+            </tbody>
+        </table>
+    </div>
+    {{else}}
+    <div class="empty">{{L .Base.Lang "No tokens yet."}}</div>
+    {{end}}
+</div>
+{{end}}
