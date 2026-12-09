@@ -6,18 +6,18 @@ require (
 	github.com/bramvdbogaerde/go-scp v1.6.1
 	github.com/coreos/go-oidc/v3 v3.22.0
 	github.com/go-chi/chi/v5 v5.5.0
-	github.com/go-jose/go-jose/v4 v4.1.8
+	github.com/go-jose/go-jose/v4 v4.1.9
 	github.com/google/uuid v1.6.0
 	github.com/gorilla/sessions v1.4.0
 	github.com/jackc/pgx/v5 v5.13.0
 	github.com/modelcontextprotocol/go-sdk v1.9.1
 	github.com/pquerna/otp v1.5.0
 	github.com/robfig/cron/v3 v3.0.1
-	github.com/signintech/gopdf v0.38.4
-	golang.org/x/crypto v0.59.0
+	github.com/signintech/gopdf v0.38.7
+	golang.org/x/crypto v0.60.0
 	golang.org/x/sync v0.25.0
 	layeh.com/radius v0.0.0-20231213012653-1006025d24f8
-	modernc.org/sqlite v1.62.0
+	modernc.org/sqlite v1.64.0
 )
 
 require (

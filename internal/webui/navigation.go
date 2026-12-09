@@ -59,7 +59,7 @@ func Navigation(options NavigationOptions) []NavGroup {
 		groups[0].Items = slices.DeleteFunc(groups[0].Items, func(item NavItem) bool { return item.Key == "search" })
 	}
 	if options.MCP {
-		groups[1].Items = append(groups[1].Items, current("mcp", labels.mcp, "/mcp_access", "nav-search"))
+		groups[1].Items = append(groups[1].Items, current("mcp", labels.mcp, "/mcp_access", "nav-mcp"))
 	}
 	if options.Reports {
 		groups[0].Items = append(groups[0].Items, current("reports", labels.reports, "/reports/", "nav-activity"))
