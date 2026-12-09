@@ -95,7 +95,8 @@ func (s *Server) mcpHandler() http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		ip := clientIP(r, s.cfg.TrustProxyHeaders)
 		if s.cfg.MCPAllowedCIDRs != "" && !netutil.ContainsAddr(allowed, ip) {
-			s.logger.Warn("mcp request from disallowed address", "ip", ip)
+			// The access log already records the client address for this request.
+			s.logger.Warn("mcp request from disallowed address")
 			http.Error(w, "Forbidden", http.StatusForbidden)
 			return
 		}
