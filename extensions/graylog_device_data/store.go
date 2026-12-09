@@ -152,8 +152,9 @@ func (e *Extension) vpnConfigSources(fqdn string) []string {
 		WHERE lower(firewallname) IN (lower(?), lower(?))
 		   OR lower(dns_name)      IN (lower(?), lower(?))
 		   OR lower(dns_name_full) IN (lower(?), lower(?))
-		LIMIT 1`,
-		fqdn, short, fqdn, short, fqdn, short).Scan(&firewallname, &clusters)
+		ORDER BY lower(?) IN (lower(dns_name_full), lower(dns_name), lower(firewallname)) DESC
+		LIMIT 1`, // a row naming the full FQDN wins over one that only shares the short name
+		fqdn, short, fqdn, short, fqdn, short, fqdn).Scan(&firewallname, &clusters)
 	if err != nil {
 		if err != sql.ErrNoRows {
 			e.logger.Debug("graylog devices: adm-vpn-conf lookup failed", "fqdn", fqdn, "err", err)

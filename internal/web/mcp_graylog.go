@@ -304,7 +304,9 @@ func (s *Server) mcpTraceIP(ctx context.Context, in mcpTraceIPInput) (mcpLogRows
 		s.logger.Warn("mcp trace_ip: graylog aggregation failed", "err", err)
 		return out, fmt.Errorf("graylog search failed: %w", err)
 	}
-	out.Rows = rows
+	for _, row := range rows {
+		out.Rows = append(out.Rows, mcpLogRow(row, true)) // grouping values can carry secrets too
+	}
 	if len(rows) == 0 {
 		out.Note = "no log message with this address in the window"
 	}
@@ -413,6 +415,8 @@ func (s *Server) mcpSummarizeLogs(ctx context.Context, in mcpSummarizeLogsInput)
 		}
 	} else if query == "" {
 		return out, errors.New("category or query is required")
+	} else if contains := strings.TrimSpace(in.Contains); contains != "" {
+		query = "(" + query + `) AND "` + graylogdevicedata.EscapeValue(contains) + `"`
 	}
 	reader, err := graylogdevicedata.OpenReader(s.cfg, s.logger)
 	if err != nil {
@@ -435,7 +439,9 @@ func (s *Server) mcpSummarizeLogs(ctx context.Context, in mcpSummarizeLogsInput)
 	if limit := mcpLimit(in.Limit, mcpGraylogMaxRows); len(rows) > limit {
 		rows, out.Truncated = rows[:limit], true
 	}
-	out.Rows = rows
+	for _, row := range rows {
+		out.Rows = append(out.Rows, mcpLogRow(row, true)) // grouping values can carry secrets too
+	}
 	return out, nil
 }
 

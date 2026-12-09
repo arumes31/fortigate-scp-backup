@@ -23,7 +23,7 @@ func TestMCPGraylogTools(t *testing.T) {
 			}
 			_ = json.NewDecoder(r.Body).Decode(&body)
 			query, rangeSec = body.Query, strconv.Itoa(body.Timerange.Range)
-			_, _ = w.Write([]byte(`{"schema":[{"column_type":"grouping","field":"source"},{"column_type":"grouping","field":"action"},{"column_type":"metric","function":"count"},{"column_type":"metric","function":"latest","field":"timestamp"}],"datarows":[["fw1","deny",42,"2026-07-08T10:00:00.000Z"]]}`))
+			_, _ = w.Write([]byte(`{"schema":[{"column_type":"grouping","field":"source"},{"column_type":"grouping","field":"action"},{"column_type":"metric","function":"count"},{"column_type":"metric","function":"latest","field":"timestamp"}],"datarows":[["fw1 ENC c2VjcmV0aGFzaA","deny",42,"2026-07-08T10:00:00.000Z"]]}`))
 			return
 		}
 		query, rangeSec = r.URL.Query().Get("query"), r.URL.Query().Get("range")
@@ -55,9 +55,9 @@ func TestMCPGraylogTools(t *testing.T) {
 		{"get_user_history", `{"user":"bob\" OR source:\"x","days":99}`, `xauthuser:"bob\" OR source:\"x"`, "2592000", `rows`, "isError\":true"},
 		{"get_log_events", `{"category":"vpn_issues","firewall_id":1,"contains":"to-hq\" OR x","days":7}`, `action:"tunnel-down"`, "604800", `rows`, "isError\":true"},
 		{"get_log_events", `{"category":"denied_traffic","contains":"10.0.0.5"}`, `(type:"traffic" AND action:"deny") AND "10.0.0.5"`, "86400", `rows`, "isError\":true"},
-		{"trace_ip", `{"ip":"203.0.113.9","days":3}`, `dstip:"203.0.113.9"`, "259200", `\"action\":\"deny\",\"count\":42`, "isError\":true"},
+		{"trace_ip", `{"ip":"203.0.113.9","days":3}`, `dstip:"203.0.113.9"`, "259200", `\"action\":\"deny\",\"count\":42`, "c2VjcmV0aGFzaA"},
 		{"summarize_logs", `{"category":"denied_traffic","group_by":["srcip","dstport"],"firewall_id":1,"days":7}`, `AND (type:"traffic" AND action:"deny")`, "604800", `\"count\":42`, "isError\":true"},
-		{"summarize_logs", `{"query":"subtype:vpn","group_by":["user"]}`, `subtype:vpn`, "86400", `\"count\":42`, "isError\":true"},
+		{"summarize_logs", `{"query":"subtype:vpn","contains":"alice","group_by":["user"]}`, `(subtype:vpn) AND "alice"`, "86400", `\"count\":42`, "c2VjcmV0aGFzaA"},
 		{"get_log_events", `{"category":"ips"}`, `subtype:"ips"`, "86400", `rows`, "isError\":true"},
 		{"get_config_changes", `{"firewall":"FW1","hours":168,"contains":"firewall.policy"}`, `AND ((type:"event" AND subtype:"system" AND cfgpath:*) AND "firewall.policy")`, "604800", `\"source\":\"fw1\"`, "aa:bb:cc:dd:ee:ff"},
 		{"get_config_changes", `{}`, `cfgpath:*`, "86400", `rows`, "isError\":true"},

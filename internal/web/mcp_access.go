@@ -120,6 +120,7 @@ type mcpAccessData struct {
 	Entra         bool
 	WriteTools    bool
 	Tools         []mcpToolInfo
+	GraylogTools  bool
 	EntraClientID string
 	EntraScope    string
 }
@@ -186,6 +187,7 @@ func (s *Server) handleMCPAccess(w http.ResponseWriter, r *http.Request) {
 		Base: s.base(r, "MCP access", "mcp"), ShowOwner: user.Role == models.RoleAdmin,
 		Endpoint: s.mcpEndpoint(r), Entra: s.mcpEntraConfigured(), WriteTools: s.cfg.MCPWriteTools,
 		Tools:         s.mcpToolList(),
+		GraylogTools:  s.mcpGraylogEnabled(),
 		EntraClientID: s.cfg.MCPEntraClientID, EntraScope: s.mcpEntraScopeURI(),
 	}
 	if r.Method == http.MethodPost {
