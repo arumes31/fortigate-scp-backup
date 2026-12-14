@@ -273,15 +273,8 @@ func (s *Service) recordSuccess(fwID, retentionCount int, ts time.Time, dbFilena
 
 	if len(all) > retentionCount {
 		for _, dbName := range all[retentionCount:] {
-			diskPath, pathErr := appsecurity.JoinWithin(s.cfg.BackupDir, dbName)
-			if pathErr != nil {
-				s.logger.Error("Skipping retention row with invalid backup path", "filename", dbName, "err", pathErr)
+			if !s.removeRetentionFile(dbName) {
 				continue
-			}
-			if _, statErr := os.Stat(diskPath); statErr == nil {
-				if rmErr := os.Remove(diskPath); rmErr != nil {
-					s.logger.Warn("Failed to delete retention file", "path", diskPath, "err", rmErr)
-				}
 			}
 			if delErr := s.store.DeleteBackupByFilename(ctx, dbName); delErr != nil {
 				return delErr
@@ -296,6 +289,22 @@ func (s *Service) recordSuccess(fwID, retentionCount int, ts time.Time, dbFilena
 		return err
 	}
 	return nil
+}
+
+// removeRetentionFile deletes the file of an expired backup row and reports
+// whether the row may be dropped. A file that cannot be deleted keeps its row:
+// without it the file would stay on disk forever, untracked and never retried.
+func (s *Service) removeRetentionFile(dbName string) bool {
+	diskPath, pathErr := appsecurity.JoinWithin(s.cfg.BackupDir, dbName)
+	if pathErr != nil {
+		s.logger.Error("Skipping retention row with invalid backup path", "filename", dbName, "err", pathErr)
+		return false
+	}
+	if rmErr := os.Remove(diskPath); rmErr != nil && !errors.Is(rmErr, os.ErrNotExist) {
+		s.logger.Error("Failed to delete retention file, keeping its row for the next run", "path", diskPath, "err", rmErr)
+		return false
+	}
+	return true
 }
 
 // cleanNonexistentBackups removes database rows whose file is gone and the
