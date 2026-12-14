@@ -218,6 +218,38 @@ func TestSweepTempFilesKeepsBackupsWithoutRows(t *testing.T) {
 	}
 }
 
+func TestRemoveRetentionFileKeepsRowWhenDeleteFails(t *testing.T) {
+	s := testService(t, make([]byte, 32))
+	s.cfg.BackupDir = t.TempDir()
+	fwDir := filepath.Join(s.cfg.BackupDir, "7")
+	// A non-empty directory cannot be removed by os.Remove, even as root.
+	if err := os.MkdirAll(filepath.Join(fwDir, "stuck.conf", "child"), 0o750); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(fwDir, "old.conf"), []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	if !s.removeRetentionFile("7/old.conf") {
+		t.Fatal("deleted file: row must be dropped")
+	}
+	if _, err := os.Stat(filepath.Join(fwDir, "old.conf")); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("old.conf still present: %v", err)
+	}
+	if !s.removeRetentionFile("7/gone.conf") {
+		t.Fatal("already missing file: row must be dropped")
+	}
+	if s.removeRetentionFile("7/stuck.conf") {
+		t.Fatal("undeletable file: row must be kept so the next run retries")
+	}
+	if _, err := os.Stat(filepath.Join(fwDir, "stuck.conf")); err != nil {
+		t.Fatalf("stuck.conf should still exist: %v", err)
+	}
+	if s.removeRetentionFile("../outside.conf") {
+		t.Fatal("path outside BACKUP_DIR: row must be kept")
+	}
+}
+
 func TestBackupCoalescesWhileQueued(t *testing.T) {
 	s := testService(t, make([]byte, 32))
 	if !s.claim(7) {
