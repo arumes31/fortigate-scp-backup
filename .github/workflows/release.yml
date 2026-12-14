@@ -42,7 +42,26 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
+      # A re-run must not regenerate the notes of a release that already exists.
+      # releases/tags/<tag> omits drafts, so list every page and match the exact tag.
+      - name: Look up existing release for this tag
+        id: existing
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          ids="$(gh api --paginate "repos/${GITHUB_REPOSITORY}/releases?per_page=100" \
+            --jq '.[] | select(.tag_name == env.TAG) | .id')"
+          if [ -n "$ids" ]; then
+            echo "::notice::Release for ${TAG} already exists; leaving its notes untouched."
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "exists=false" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Create GitHub release with generated notes
+        if: steps.existing.outputs.exists != 'true'
         uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60 # v3.0.5
         with:
           generate_release_notes: true
