@@ -69,6 +69,7 @@ var germanPageText = map[string]string{
 	"Add the server with the application (client) ID; no token is needed. Claude Code:":                                                                               "Fügen Sie den Server mit der Anwendungs-ID (Client-ID) hinzu; ein Token ist nicht nötig. Claude Code:",
 	"Run /mcp in Claude Code, select fortisafe and sign in with your Microsoft account in the browser.":                                                               "Führen Sie /mcp in Claude Code aus, wählen Sie fortisafe und melden Sie sich im Browser mit Ihrem Microsoft-Konto an.",
 	"Other clients: use OAuth with this client ID and request this scope:":                                                                                            "Andere Clients: Verwenden Sie OAuth mit dieser Client-ID und fordern Sie diesen Scope an:",
+	"The Entra administrator must assign this application role:":                                                                                                      "Der Entra-Administrator muss diese Anwendungsrolle zuweisen:",
 	"Access tokens": "Zugriffstoken",
 	"A token carries your MCP access. Revoke it when a device is lost or a colleague leaves.": "Ein Token trägt Ihren MCP-Zugriff. Widerrufen Sie es, wenn ein Gerät verloren geht oder ein Kollege ausscheidet.",
 	"Token name":                    "Token-Name",
