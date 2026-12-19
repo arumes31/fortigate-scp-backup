@@ -78,8 +78,8 @@ func main() {
 		logger.Warn("RADIUS is enabled without RADIUS_REQUIRED_GROUP or RADIUS_OPERATOR_GROUP: " +
 			"every identity the RADIUS server accepts signs in with full operator rights")
 	}
-	if cfg.ExtAdmVpnConf && cfg.AdmVpnDSVToken == "" && cfg.AdmVpnDSVAllowedCIDRs == "" {
-		logger.Warn("the ADM VPN Graylog DSV feed is unauthenticated: set ADM_VPN_DSV_TOKEN and/or ADM_VPN_DSV_ALLOWED_CIDRS")
+	if cfg.ExtAdmVpnConf && cfg.AdmVpnDSVToken == "" {
+		logger.Warn("the ADM VPN Graylog DSV feed is disabled: set ADM_VPN_DSV_TOKEN to enable it")
 	}
 
 	ctx, cancelApp := context.WithCancel(context.Background())
