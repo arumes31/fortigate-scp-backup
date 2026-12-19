@@ -125,7 +125,7 @@ func (e *Extension) Mount(r chi.Router, d extension.Deps) error {
 		pr.Get("/export_bookmarks", e.exportBookmarks)
 	})
 
-	// Public status feed (no auth) consumed by external monitoring.
+	// Bearer-protected status feed consumed by external monitoring.
 	r.Get("/graylog_dsv", e.graylogDSV)
 
 	staticSub, err := fs.Sub(templatesFS, "static")
