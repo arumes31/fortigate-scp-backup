@@ -230,7 +230,7 @@ has been replaced.
   - **Device faceplates**: Clicking the firewall or a switch slides in an auto-generated schematic front panel with per-port coloring (WAN / FortiLink / VLAN parent / IP configured), a **VLAN color legend**, and per-port details.
   - **Maximize view**: A one-click ⛶ button (and `Esc`) hides all page chrome so the canvas fills the viewport.
   - **Debug popup**: A 🐞 button lists every query the page has made this load (topology + device data, manual refreshes, per-port diagnostics) with status, timing, and the raw response — for troubleshooting without opening browser devtools.
-  - **Public share links**: Generate revocable, optionally expiring token URLs that expose a single firewall's topology read-only without login (firmware version and VPN remote gateways are redacted).
+  - **Public share links**: Generate revocable, optionally expiring token URLs that expose a single firewall's topology read-only without login (firmware version and VPN remote gateways are redacted). Treat these URLs like passwords: exclude the path from proxy access logs and revoke any link that may already have appeared in logs.
   - **Live device & state overlay** (optional `graylog_device_data` extension) — derived purely from **config backups + Graylog logs**, with *no REST API and no SSH connection to the firewall* (the separate, opt-in [live SSH diagnostics](#extension-live-ssh-diagnostics-topology) do connect over SSH). For firewalls with managed FortiSwitches it adds, refreshed hourly (or on demand):
     - **Client devices** under their switch/VLAN with MAC, IP, and an OS/vendor **fingerprint**; devices sharing a MAC/IP are highlighted;
     - **Device → switch-port pinning** derived from FortiSwitch MAC-table events (add / move / delete) and NAC device events, with per-switch sighting analysis so a client is pinned to its true access port — never the uplink ports its frames transit;
@@ -561,10 +561,10 @@ One app registration serves as both the API and the public client:
 2. **Expose an API**: set the Application ID URI to `api://<client-id>` and add the scope `mcp.access` (admins and users can consent).
 3. **Manifest**: set `requestedAccessTokenVersion` to `2` (FortiSafe only accepts v2 tokens issued by your tenant).
 4. **Authentication → Add a platform → Mobile and desktop applications**: add the redirect URI your MCP client uses, e.g. `http://localhost:8765/callback` for Claude Code with `--callback-port 8765`.
-5. Recommended: in the matching **Enterprise application**, enable **Assignment required** and assign the users or groups allowed to use MCP. Every user who can obtain a token for this app gets operator-level MCP access.
+5. In **App roles**, create an enabled role with value `FortiSafe.MCP.Operator` and member type **Users/Groups**. In the matching **Enterprise application**, enable **Assignment required** and assign only the intended MCP operators to that role.
 6. Set `MCP_ENTRA_TENANT_ID`, `MCP_ENTRA_CLIENT_ID` and `MCP_PUBLIC_URL`, then restart.
 
-FortiSafe validates signature, tenant issuer, audience, expiry and the `mcp.access` scope of every token, and publishes OAuth protected-resource metadata at `/.well-known/oauth-protected-resource` so clients discover the tenant automatically.
+FortiSafe validates the Entra token signature, tenant issuer, audience and expiry, then requires both the configured delegated scope and the `FortiSafe.MCP.Operator` role claim. Scope or application access alone does not grant MCP access. Before upgrading an existing Entra setup, assign the role and sign in again to obtain a new access token. Personal FortiSafe tokens are unaffected. See [Microsoft's app-role setup guide](https://learn.microsoft.com/en-us/entra/identity-platform/howto-add-app-roles-in-apps).
 
 ## 🔌 Modules & Extensions
 

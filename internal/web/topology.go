@@ -291,7 +291,7 @@ func (s *Server) handleTopologyShareRevoke(w http.ResponseWriter, r *http.Reques
 	}
 	token := r.FormValue("token")
 	_, _ = db.Exec("DELETE FROM topology_shares WHERE token = ?", token)
-	s.store.LogActivity(s.sess.User(r).Username, "topology_share_revoked", "token="+token)
+	s.store.LogActivity(s.sess.User(r).Username, "topology_share_revoked", "share revoked")
 	w.WriteHeader(http.StatusNoContent)
 }
 
