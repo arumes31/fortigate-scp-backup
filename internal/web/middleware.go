@@ -2,6 +2,7 @@ package web
 
 import (
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/go-chi/chi/v5/middleware"
@@ -47,9 +48,14 @@ func (s *Server) accessLog(next http.Handler) http.Handler {
 		start := time.Now()
 		ww := middleware.NewWrapResponseWriter(w, r.ProtoMajor)
 		next.ServeHTTP(ww, r)
+		path := r.URL.Path
+		// These paths carry reusable bearer tokens. Redact even if routing failed.
+		if strings.HasPrefix(path, "/topology/shared/") {
+			path = "/topology/shared/[redacted]"
+		}
 		s.logger.Info("http request",
 			"method", r.Method,
-			"path", r.URL.Path,
+			"path", path,
 			"status", ww.Status(),
 			"bytes", ww.BytesWritten(),
 			"dur_ms", time.Since(start).Milliseconds(),

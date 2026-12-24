@@ -44,6 +44,7 @@ bearer_token_env_var = "FORTISAFE_MCP_TOKEN"</code></pre></li>
 
     {{if .Entra}}
     <h3>{{L .Base.Lang "Option 2: sign in with Microsoft Entra ID"}}</h3>
+    <p>{{L .Base.Lang "The Entra administrator must assign this application role:"}} <code>{{.EntraRole}}</code></p>
     <ol>
         <li>{{L .Base.Lang "Add the server with the application (client) ID; no token is needed. Claude Code:"}}
             <pre><code id="mcp-cmd-entra">claude mcp add --transport http --client-id {{.EntraClientID}} --callback-port 8765 fortisafe {{.Endpoint}}</code></pre>
