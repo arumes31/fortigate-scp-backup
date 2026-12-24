@@ -123,6 +123,7 @@ type mcpAccessData struct {
 	GraylogTools  bool
 	EntraClientID string
 	EntraScope    string
+	EntraRole     string
 }
 
 // mcpToolInfo is one row of the tool overview on the access page.
@@ -188,7 +189,7 @@ func (s *Server) handleMCPAccess(w http.ResponseWriter, r *http.Request) {
 		Endpoint: s.mcpEndpoint(r), Entra: s.mcpEntraConfigured(), WriteTools: s.cfg.MCPWriteTools,
 		Tools:         s.mcpToolList(),
 		GraylogTools:  s.mcpGraylogEnabled(),
-		EntraClientID: s.cfg.MCPEntraClientID, EntraScope: s.mcpEntraScopeURI(),
+		EntraClientID: s.cfg.MCPEntraClientID, EntraScope: s.mcpEntraScopeURI(), EntraRole: mcpEntraOperatorRole,
 	}
 	if r.Method == http.MethodPost {
 		name := strings.TrimSpace(r.FormValue("name"))

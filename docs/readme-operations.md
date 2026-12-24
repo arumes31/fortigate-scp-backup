@@ -134,7 +134,7 @@ Mail delivery requires STARTTLS and selects `AUTH PLAIN` or `AUTH LOGIN` from th
 | `GRAYLOG_SEARCH_TIMEFRAME` | `86400` | Device status log scan timeframe in seconds. |
 | `HOOKWISE_URL` | *(Unset)* | Webhook endpoint for HookWise up/down transition logs. |
 | `HOOKWISE_TOKEN` | *(Unset)* | Bearer authentication token for HookWise webhook. |
-| `ADM_VPN_DSV_TOKEN` / `ADM_VPN_DSV_TOKEN_FILE` | *(Unset)* | When set, `/fgt-adm-vpn-conf/graylog_dsv` requires this token as `Authorization: Bearer <token>` or `?token=<token>`. |
+| `ADM_VPN_DSV_TOKEN` / `ADM_VPN_DSV_TOKEN_FILE` | *(Unset)* | Required to enable `/fgt-adm-vpn-conf/graylog_dsv`. Send it as `Authorization: Bearer <token>`. |
 | `ADM_VPN_DSV_ALLOWED_CIDRS` | *(Unset)* | Comma-separated CIDRs/IPs allowed to read the DSV feed (client IP resolved like the login limiter). |
 | `ALLOW_INSECURE_HTTP_INTEGRATIONS` | `false` | `GRAYLOG_URL`, `HOOKWISE_URL` and `FGT_CONFTAIL_HOOKWISE_URL` must use `https://`; set `true` to permit plain `http://` (API tokens are then sent in cleartext). |
 
@@ -315,10 +315,10 @@ One app registration serves as both the API and the public client:
 2. **Expose an API**: set the Application ID URI to `api://<client-id>` and add the scope `mcp.access` (admins and users can consent).
 3. **Manifest**: set `requestedAccessTokenVersion` to `2` (FortiSafe only accepts v2 tokens issued by your tenant).
 4. **Authentication → Add a platform → Mobile and desktop applications**: add the redirect URI your MCP client uses, e.g. `http://localhost:8765/callback` for Claude Code with `--callback-port 8765`.
-5. Recommended: in the matching **Enterprise application**, enable **Assignment required** and assign the users or groups allowed to use MCP. Every user who can obtain a token for this app gets operator-level MCP access.
+5. In **App roles**, create an enabled role with value `FortiSafe.MCP.Operator` and member type **Users/Groups**. In the matching **Enterprise application**, enable **Assignment required** and assign only the intended MCP operators to that role.
 6. Set `MCP_ENTRA_TENANT_ID`, `MCP_ENTRA_CLIENT_ID` and `MCP_PUBLIC_URL`, then restart.
 
-FortiSafe validates signature, tenant issuer, audience, expiry and the `mcp.access` scope of every token, and publishes OAuth protected-resource metadata at `/.well-known/oauth-protected-resource` so clients discover the tenant automatically.
+FortiSafe validates the Entra token signature, tenant issuer, audience and expiry, then requires both the configured delegated scope and the `FortiSafe.MCP.Operator` role claim. Scope or application access alone does not grant MCP access. Before upgrading an existing Entra setup, assign the role and sign in again to obtain a new access token. Personal FortiSafe tokens are unaffected. See [Microsoft's app-role setup guide](https://learn.microsoft.com/en-us/entra/identity-platform/howto-add-app-roles-in-apps).
 
 ## 🔌 Modules & Extensions
 
@@ -329,7 +329,7 @@ An optional module (`EXT_ADM_VPN_CONF=true`) for managing customer-specific VPN 
 * **Independent storage** — keeps entries in its own SQLite database (`fgt-adm-vpn-conf-db.db`) under the data directory, without bloating PostgreSQL.
 * **Config generation** — produces ready-to-apply FortiGate configuration bundles (ZIP) per customer/site, including IPsec phase1/phase2, loopback interface, firewall services/policies, static routes, RADIUS users/groups, and admin profiles.
 * **Guided teardown** — deleting an entry opens a modal listing the exact FortiGate CLI needed to remove everything that entry created, gated behind a confirmation checkbox so the device is cleaned up before the entry is deleted.
-* **Status DSV endpoint** — `/fgt-adm-vpn-conf/graylog_dsv` serves raw status data (`Firewallname;Remote_IP;Status`) for external metrics collectors. It is unauthenticated unless `ADM_VPN_DSV_TOKEN` and/or `ADM_VPN_DSV_ALLOWED_CIDRS` are set (recommended; a startup warning is logged otherwise).
+* **Status DSV endpoint** — `/fgt-adm-vpn-conf/graylog_dsv` serves raw status data (`Firewallname;Remote_IP;Status`) for external metrics collectors. The feed denies all requests unless `ADM_VPN_DSV_TOKEN` is configured and the collector sends it in the `Authorization: Bearer` header. An optional CIDR allowlist adds a second restriction. If an existing collector uses a query token or a CIDR alone, configure the bearer header before upgrading and rotate any token previously carried in a URL.
 * **Input validation** — customer, site, firewall, cluster-host and interface names are limited to letters, digits, `.`, `_` and `-`, and PSKs to printable ASCII without spaces, quotes or backslashes, so no field can inject extra FortiOS CLI commands into a generated bundle. Existing entries that violate these rules must be edited before their bundle or removal commands can be generated.
 * **Encrypted PSKs** — manually entered IPsec PSKs are encrypted with `ENCRYPTION_KEY` (AES-256-GCM) in the module's SQLite database; existing plaintext values are encrypted on startup. **Export All to CSV (Backup)** leaves PSKs blank (re-importing such a file keeps the stored PSKs); use **Export All incl. PSKs** for a full backup and protect that file. Exported cells beginning with `=`, `+`, `-` or `@` are prefixed with `'` to prevent spreadsheet formula execution and are restored on import.
 * **Graylog integration** — checks the Graylog API to assert status. A firewall is `online` when logs are found within `GRAYLOG_SEARCH_TIMEFRAME` (default 24 h).
@@ -419,7 +419,7 @@ An optional module (`EXT_FGT_CONFCONV=true`) for restructuring a firewall's conf
   - **Device faceplates**: Clicking the firewall or a switch slides in an auto-generated schematic front panel with per-port coloring (WAN / FortiLink / VLAN parent / IP configured), a **VLAN color legend**, and per-port details.
   - **Maximize view**: A one-click ⛶ button (and `Esc`) hides all page chrome so the canvas fills the viewport.
   - **Debug popup**: A 🐞 button lists every query the page has made this load (topology + device data, manual refreshes, per-port diagnostics) with status, timing, and the raw response — for troubleshooting without opening browser devtools.
-  - **Public share links**: Generate revocable, optionally expiring token URLs that expose a single firewall's topology read-only without login (firmware version and VPN remote gateways are redacted).
+  - **Public share links**: Generate revocable, optionally expiring token URLs that expose a single firewall's topology read-only without login (firmware version and VPN remote gateways are redacted). Treat these URLs like passwords: exclude the path from proxy access logs and revoke any link that may already have appeared in logs.
   - **Live device & state overlay** (optional `graylog_device_data` extension) — derived purely from **config backups + Graylog logs**, with *no REST API and no SSH connection to the firewall* (the separate, opt-in [live SSH diagnostics](#extension-live-ssh-diagnostics-topology) do connect over SSH). For firewalls with managed FortiSwitches it adds, refreshed hourly (or on demand):
     - **Client devices** under their switch/VLAN with MAC, IP, and an OS/vendor **fingerprint**; devices sharing a MAC/IP are highlighted;
     - **Device → switch-port pinning** derived from FortiSwitch MAC-table events (add / move / delete) and NAC device events, with per-switch sighting analysis so a client is pinned to its true access port — never the uplink ports its frames transit;

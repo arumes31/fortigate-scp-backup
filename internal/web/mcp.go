@@ -29,6 +29,10 @@ import (
 
 const mcpDefaultLimit = 200
 
+// Entra users require an explicit operator app-role assignment, not just consent
+// to the delegated permission. Personal tokens retain the existing local roles.
+const mcpEntraOperatorRole = "FortiSafe.MCP.Operator"
+
 // reMCPSecret matches FortiOS encrypted secret values (passwords, PSKs,
 // private-key passphrases), which must not leave the app towards an LLM.
 var reMCPSecret = regexp.MustCompile(`\bENC \S+`)
@@ -163,9 +167,10 @@ func (s *Server) mcpVerify(ctx context.Context, token string, _ *http.Request) (
 		return nil, fmt.Errorf("%w: %v", auth.ErrInvalidToken, err)
 	}
 	var claims struct {
-		Scopes   string `json:"scp"`
-		Username string `json:"preferred_username"`
-		ObjectID string `json:"oid"`
+		Scopes   string   `json:"scp"`
+		Roles    []string `json:"roles"`
+		Username string   `json:"preferred_username"`
+		ObjectID string   `json:"oid"`
 	}
 	if err := verified.Claims(&claims); err != nil {
 		return nil, auth.ErrInvalidToken
@@ -174,6 +179,9 @@ func (s *Server) mcpVerify(ctx context.Context, token string, _ *http.Request) (
 	scopes := strings.Fields(claims.Scopes)
 	if !slices.Contains(scopes, s.cfg.MCPEntraScope) {
 		return nil, fmt.Errorf("%w: missing scope", auth.ErrInvalidToken)
+	}
+	if !slices.Contains(claims.Roles, mcpEntraOperatorRole) {
+		return nil, fmt.Errorf("%w: missing operator role", auth.ErrInvalidToken)
 	}
 	user := claims.Username
 	if user == "" {

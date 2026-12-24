@@ -101,8 +101,8 @@ type Config struct {
 	GraylogSearchTimeframe string
 	HookwiseURL            string
 	HookwiseToken          string
-	// AdmVpnDSVToken, when set, is required (Bearer header or ?token=) to read
-	// the Graylog DSV feed. AdmVpnDSVAllowedCIDRs restricts it by peer address.
+	// AdmVpnDSVToken is required in the Bearer header to read the Graylog DSV
+	// feed. AdmVpnDSVAllowedCIDRs optionally restricts it by peer address.
 	AdmVpnDSVToken        string
 	AdmVpnDSVAllowedCIDRs string
 	// MCPEnabled serves the read-only MCP endpoint (/mcp). Callers

@@ -218,7 +218,7 @@ func TestMCPEntraToken(t *testing.T) {
 		return compact
 	}
 	exp := time.Now().Add(time.Hour).Unix()
-	valid := map[string]any{"iss": issuer, "aud": client, "exp": exp, "scp": "mcp.access", "preferred_username": "bob@example.com"}
+	valid := map[string]any{"iss": issuer, "aud": client, "exp": exp, "scp": "mcp.access", "roles": []string{mcpEntraOperatorRole}, "preferred_username": "bob@example.com"}
 	if code, body := mcpCall(t, srv, sign(valid), "list_firewalls", "{}"); code != http.StatusOK {
 		t.Fatalf("valid Entra token = %d %s", code, body)
 	}
@@ -226,6 +226,9 @@ func TestMCPEntraToken(t *testing.T) {
 		"other audience": {"aud", "33333333-3333-3333-3333-333333333333"},
 		"other tenant":   {"iss", "https://login.microsoftonline.com/44444444-4444-4444-4444-444444444444/v2.0"},
 		"missing scope":  {"scp", "other.scope"},
+		"missing roles":  {"roles", nil},
+		"viewer role":    {"roles", []string{"FortiSafe.Viewer"}},
+		"wrong case":     {"roles", []string{"fortisafe.mcp.operator"}},
 		"expired":        {"exp", time.Now().Add(-time.Hour).Unix()},
 	} {
 		claims := map[string]any{}
