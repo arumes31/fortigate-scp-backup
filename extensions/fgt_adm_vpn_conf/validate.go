@@ -71,27 +71,20 @@ func validateVpnConfigFields(c *VpnConfig) error {
 	return nil
 }
 
-// dsvAuthorized enforces the optional ADM_VPN_DSV_TOKEN and
-// ADM_VPN_DSV_ALLOWED_CIDRS restrictions on the Graylog DSV feed. With neither
-// configured the feed stays public for backwards compatibility (a startup
-// warning is logged).
+// dsvAuthorized requires a bearer token. A configured CIDR allowlist adds a
+// second boundary, never a substitute for the token.
 func (e *Extension) dsvAuthorized(r *http.Request) bool {
+	if e.cfg.AdmVpnDSVToken == "" {
+		return false
+	}
 	if e.cfg.AdmVpnDSVAllowedCIDRs != "" {
 		allowed, err := netutil.ParseCIDRList(e.cfg.AdmVpnDSVAllowedCIDRs)
 		if err != nil || !netutil.ContainsAddr(allowed, netutil.ClientIP(r, e.cfg.TrustProxyHeaders)) {
 			return false
 		}
 	}
-	if e.cfg.AdmVpnDSVToken != "" {
-		provided := r.URL.Query().Get("token")
-		if auth := r.Header.Get("Authorization"); strings.HasPrefix(auth, "Bearer ") {
-			provided = strings.TrimPrefix(auth, "Bearer ")
-		}
-		if subtle.ConstantTimeCompare([]byte(provided), []byte(e.cfg.AdmVpnDSVToken)) != 1 {
-			return false
-		}
-	}
-	return true
+	provided, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
+	return ok && subtle.ConstantTimeCompare([]byte(provided), []byte(e.cfg.AdmVpnDSVToken)) == 1
 }
 
 // csvSafeCell neutralizes spreadsheet formula prefixes in exported cells.

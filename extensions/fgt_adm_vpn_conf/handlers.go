@@ -559,9 +559,10 @@ func (e *Extension) exportBookmarks(w http.ResponseWriter, r *http.Request) {
 	e.log(r, "FGT ADM VPN - Export Bookmarks", "Exported all DNS names to browser bookmarks")
 }
 
-// ---- public Graylog DSV -----------------------------------------------------
+// ---- Graylog DSV -----------------------------------------------------
 
 func (e *Extension) graylogDSV(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
 	if !e.dsvAuthorized(r) {
 		http.Error(w, "Forbidden", http.StatusForbidden)
 		return

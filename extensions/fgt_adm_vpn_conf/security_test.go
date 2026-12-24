@@ -102,10 +102,15 @@ func TestGraylogDSVTokenAndAllowlist(t *testing.T) {
 		e.graylogDSV(rr, req)
 		return rr.Code
 	}
-	if code := get("203.0.113.1:1", "/graylog_dsv", ""); code != http.StatusOK {
-		t.Fatalf("unconfigured feed status = %d, want legacy 200", code)
+	if code := get("203.0.113.1:1", "/graylog_dsv", ""); code != http.StatusForbidden {
+		t.Fatalf("unconfigured feed status = %d, want 403", code)
 	}
 
+	e.cfg.AdmVpnDSVAllowedCIDRs = "192.0.2.0/24"
+	if code := get("192.0.2.10:1", "/graylog_dsv", ""); code != http.StatusForbidden {
+		t.Fatalf("allowlist alone = %d, want 403", code)
+	}
+	e.cfg.AdmVpnDSVAllowedCIDRs = ""
 	e.cfg.AdmVpnDSVToken = "dsv-feed-token-123"
 	if code := get("203.0.113.1:1", "/graylog_dsv", ""); code != http.StatusForbidden {
 		t.Fatalf("feed without token = %d, want 403", code)
@@ -113,8 +118,8 @@ func TestGraylogDSVTokenAndAllowlist(t *testing.T) {
 	if code := get("203.0.113.1:1", "/graylog_dsv?token=wrong", ""); code != http.StatusForbidden {
 		t.Fatalf("feed with wrong token = %d, want 403", code)
 	}
-	if code := get("203.0.113.1:1", "/graylog_dsv?token=dsv-feed-token-123", ""); code != http.StatusOK {
-		t.Fatalf("feed with query token = %d, want 200", code)
+	if code := get("203.0.113.1:1", "/graylog_dsv?token=dsv-feed-token-123", ""); code != http.StatusForbidden {
+		t.Fatalf("feed with query token = %d, want 403", code)
 	}
 	if code := get("203.0.113.1:1", "/graylog_dsv", "dsv-feed-token-123"); code != http.StatusOK {
 		t.Fatalf("feed with bearer token = %d, want 200", code)
