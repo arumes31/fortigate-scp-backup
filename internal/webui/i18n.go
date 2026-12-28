@@ -313,6 +313,8 @@ var germanPageText = map[string]string{
 	"Target context":                                          "Zielkontext",
 	"Load configuration from firewall":                        "Konfiguration von Firewall laden",
 	"Use a source backup to populate validated interfaces, objects, and profiles.": "Ein Quellbackup verwenden, um geprüfte Schnittstellen, Objekte und Profile zu laden.",
+	"Only letters, digits, - and _ are allowed.":                                   "Nur Buchstaben, Ziffern, - und _ sind erlaubt.",
+	"Only lowercase letters, digits, - and _ are allowed.":                         "Nur Kleinbuchstaben, Ziffern, - und _ sind erlaubt.",
 	"Use the ConnectWise company identifier for Hookwise ticket matching.":         "ConnectWise-Firmenkennung für die Ticketzuordnung in Hookwise verwenden.",
 	"Load Config":             "Konfiguration laden",
 	"Unsaved changes":         "Ungespeicherte Änderungen",

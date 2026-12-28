@@ -57,10 +57,34 @@ func TestValidateVpnConfigFieldsRejectsCLIInjection(t *testing.T) {
 	}
 }
 
+func TestValidateChangedNames(t *testing.T) {
+	legacy := &VpnConfig{Kundenname: "Acme.AT", Firewallname: "edge.example.test"}
+	for _, tt := range []struct {
+		name, customer, firewall string
+		before                   *VpnConfig
+		ok                       bool
+	}{
+		{"allowed", "acme_at-1", "FGT40F_Acme-1", &VpnConfig{}, true},
+		{"uppercase customer", "Acme", "fw", &VpnConfig{}, false},
+		{"dot in customer", "acme.at", "fw", &VpnConfig{}, false},
+		{"umlaut in customer", "m\u00fcller", "fw", &VpnConfig{}, false},
+		{"dot in firewall", "acme", "fw.example", &VpnConfig{}, false},
+		{"unchanged legacy", legacy.Kundenname, legacy.Firewallname, legacy, true},
+		{"legacy renamed badly", "Acme2", legacy.Firewallname, legacy, false},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			err := validateChangedNames(tt.before, &VpnConfig{Kundenname: tt.customer, Firewallname: tt.firewall})
+			if (err == nil) != tt.ok {
+				t.Fatalf("err = %v, want ok=%t", err, tt.ok)
+			}
+		})
+	}
+}
+
 func TestAddRejectsInjectedCLICommands(t *testing.T) {
 	e, _ := newBulkTestExtension(t, 0)
 	values := url.Values{
-		"kundenname": {"customer"}, "standort": {"site"}, "firewallname": {"edge.example.test"},
+		"kundenname": {"customer"}, "standort": {"site"}, "firewallname": {"Edge_FW-1"},
 		"connectwise_company_name": {"Acme"},
 		"wan_interface":            {"wan1\nconfig system admin\nedit backdoor"},
 	}
