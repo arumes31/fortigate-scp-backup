@@ -18,7 +18,7 @@ import (
 func TestCompanyIdentifierAddEditAndHookwise(t *testing.T) {
 	e, _ := newBulkTestExtension(t, 0)
 	values := url.Values{
-		"kundenname": {"customer"}, "standort": {"site"}, "firewallname": {"edge.example.test"},
+		"kundenname": {"customer"}, "standort": {"site"}, "firewallname": {"Edge_FW-1"},
 		"connectwise_company_name": {"  Acme-Europe  "}, "graylog_enabled": {"on"},
 	}
 	req := httptest.NewRequest(http.MethodPost, "/add", strings.NewReader(values.Encode()))
@@ -118,7 +118,7 @@ func TestCompanyIdentifierCSVRequiresNewHeader(t *testing.T) {
 			e.cfg = &config.Config{CSVMaxBytes: 1 << 20}
 			var exported bytes.Buffer
 			if err := writeConfigsCSV(&exported, []*VpnConfig{{
-				Kundenname: "customer", Standort: "site", Firewallname: "edge.example.test",
+				Kundenname: "customer", Standort: "site", Firewallname: "Edge_FW-1",
 				RemoteipFull: "10.105.1.8", CompanyName: "Acme-Europe", GraylogEnabled: true,
 			}}, true); err != nil {
 				t.Fatal(err)

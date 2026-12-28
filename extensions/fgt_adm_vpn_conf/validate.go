@@ -20,6 +20,10 @@ var (
 	// reCLIName covers customer, site and firewall names (used in object
 	// names, DNS labels and file names).
 	reCLIName = regexp.MustCompile(`^[A-Za-z0-9._-]{1,63}$`)
+	// reCustomerName and reFirewallName are the stricter rules for newly
+	// entered names; stored names only have to satisfy reCLIName.
+	reCustomerName = regexp.MustCompile(`^[a-z0-9_-]{1,63}$`)
+	reFirewallName = regexp.MustCompile(`^[A-Za-z0-9_-]{1,63}$`)
 	// reCLIInterface covers FortiOS interface names.
 	reCLIInterface = regexp.MustCompile(`^[A-Za-z0-9._-]{1,35}$`)
 	// reCLISecret covers PSKs: printable ASCII without whitespace, quotes or
@@ -67,6 +71,19 @@ func validateVpnConfigFields(c *VpnConfig) error {
 		if !reCLIName.MatchString(host) {
 			return errors.New("cluster hostnames may only contain letters, digits, '.', '_' and '-'")
 		}
+	}
+	return nil
+}
+
+// validateChangedNames applies the naming rules to names that differ from the
+// stored entry (an empty VpnConfig for a new one). Unchanged legacy names stay
+// valid: renaming them would alter the DNS and IKE names deployed on devices.
+func validateChangedNames(before, after *VpnConfig) error {
+	if after.Kundenname != before.Kundenname && !reCustomerName.MatchString(after.Kundenname) {
+		return errors.New("customer name (Kundenname) may only contain lowercase letters, digits, '-' and '_' (1-63 characters)")
+	}
+	if after.Firewallname != before.Firewallname && !reFirewallName.MatchString(after.Firewallname) {
+		return errors.New("firewall name (Firewallname) may only contain letters, digits, '-' and '_' (1-63 characters)")
 	}
 	return nil
 }
