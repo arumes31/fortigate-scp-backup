@@ -14,7 +14,7 @@
                     <div class="form-grid">
                         <div class="field">
                             <label for="add-firewallname">{{L .Base.Lang "Firewall name"}}</label>
-                            <input id="add-firewallname" type="text" name="firewallname" required>
+                            <input id="add-firewallname" type="text" name="firewallname" required maxlength="63" pattern="[A-Za-z0-9_\-]+" title="{{L .Base.Lang "Only letters, digits, - and _ are allowed."}}">
                         </div>
                         <div class="field">
                             <label for="add-company">{{L .Base.Lang "Connectwise Company Name"}}</label>
@@ -23,7 +23,7 @@
                         </div>
                         <div class="field">
                             <label for="add-kundenname">{{L .Base.Lang "Customer name"}}</label>
-                            <input id="add-kundenname" type="text" name="kundenname" required>
+                            <input id="add-kundenname" type="text" name="kundenname" required maxlength="63" pattern="[a-z0-9_\-]+" title="{{L .Base.Lang "Only lowercase letters, digits, - and _ are allowed."}}">
                         </div>
                         <div class="field">
                             <label for="add-standort">{{L .Base.Lang "Site"}}</label>

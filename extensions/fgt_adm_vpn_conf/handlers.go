@@ -200,6 +200,10 @@ func (e *Extension) add(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Error: "+err.Error(), http.StatusBadRequest)
 		return
 	}
+	if err := validateChangedNames(&VpnConfig{}, c); err != nil {
+		http.Error(w, "Error: "+err.Error(), http.StatusBadRequest)
+		return
+	}
 	if err := e.insertConfig(c); err != nil {
 		e.serverError(w, err)
 		return
@@ -333,6 +337,10 @@ func (e *Extension) editSubmit(w http.ResponseWriter, r *http.Request) {
 	c.Ike2Username = "vpn-adm-" + c.Kundenname + "-" + c.Standort
 
 	if err := validateVpnConfigFields(c); err != nil {
+		http.Error(w, "Error: "+err.Error(), http.StatusBadRequest)
+		return
+	}
+	if err := validateChangedNames(&before, c); err != nil {
 		http.Error(w, "Error: "+err.Error(), http.StatusBadRequest)
 		return
 	}
@@ -750,8 +758,9 @@ func (e *Extension) importCSV(w http.ResponseWriter, r *http.Request) {
 
 		// A blank PSK cell on an existing entry keeps its stored secret, so a
 		// default (secret-free) export can be re-imported without rotating keys.
-		if fwFound && (cell(row, "ipsec-psk-ro") == "" || cell(row, "ipsec-psk-hci") == "") {
-			existing, err := e.getConfig(fwID)
+		existing := &VpnConfig{}
+		if fwFound {
+			existing, err = e.getConfig(fwID)
 			if err != nil {
 				errorsList = append(errorsList, fmt.Sprintf("Row %d: An unexpected error occurred: %v", rowNo, err))
 				continue
@@ -764,6 +773,10 @@ func (e *Extension) importCSV(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		if err := validateVpnConfigFields(c); err != nil {
+			errorsList = append(errorsList, fmt.Sprintf("Row %d: %s", rowNo, err))
+			continue
+		}
+		if err := validateChangedNames(existing, c); err != nil {
 			errorsList = append(errorsList, fmt.Sprintf("Row %d: %s", rowNo, err))
 			continue
 		}

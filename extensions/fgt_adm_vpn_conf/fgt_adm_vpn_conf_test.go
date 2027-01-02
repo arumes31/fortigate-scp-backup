@@ -719,7 +719,7 @@ func TestAddActivityIdentifiesEntryAndFieldsWithoutSecrets(t *testing.T) {
 		logActivity: func(_, action, details string) { activity = action + " " + details },
 	}
 	values := url.Values{
-		"kundenname": {"customer"}, "standort": {"site"}, "firewallname": {"edge.example.test"},
+		"kundenname": {"customer"}, "standort": {"site"}, "firewallname": {"Edge_FW-1"},
 		"connectwise_company_name": {"101"}, "wan_interface": {"wan1"}, "lan_interface": {"loopback"},
 		"ipsec_psk_ro": {roSecret}, "ipsec_psk_hci": {hciSecret}, "radiusmgt": {"YES"},
 	}

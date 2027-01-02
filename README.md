@@ -1,11 +1,8 @@
 # FortiSafe
 
-<div align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset=".github/assets/banner-dark.svg">
-    <img src=".github/assets/banner-light.svg" alt="FortiSafe — Back up and audit FortiGate configurations." width="100%">
-  </picture>
-</div>
+<p align="center">
+  <img src="assets/readme/hero.svg" width="100%" alt="FortiSafe: scheduled, encrypted backups of every FortiGate config, then audit, diff, search and map them.">
+</p>
 
 <p align="center">
   <a href="https://go.dev"><img src="https://img.shields.io/badge/Go-1.27.5+-00ADD8.svg?style=flat-square&logo=go" alt="Go Version"></a>
