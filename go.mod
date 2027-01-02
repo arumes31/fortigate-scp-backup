@@ -3,18 +3,18 @@ module github.com/arumes31/fortigate-scp-backup
 go 1.27.5
 
 require (
-	github.com/bramvdbogaerde/go-scp v1.6.1
+	github.com/bramvdbogaerde/go-scp v1.6.2
 	github.com/coreos/go-oidc/v3 v3.22.0
 	github.com/go-chi/chi/v5 v5.5.0
 	github.com/go-jose/go-jose/v4 v4.1.9
 	github.com/google/uuid v1.6.0
 	github.com/gorilla/sessions v1.4.0
-	github.com/jackc/pgx/v5 v5.13.0
+	github.com/jackc/pgx/v5 v5.14.0
 	github.com/modelcontextprotocol/go-sdk v1.9.1
 	github.com/pquerna/otp v1.5.0
 	github.com/robfig/cron/v3 v3.0.1
-	github.com/signintech/gopdf v0.39.0
-	golang.org/x/crypto v0.61.0
+	github.com/signintech/gopdf v0.40.0
+	golang.org/x/crypto v0.62.0
 	golang.org/x/sync v0.25.0
 	layeh.com/radius v0.0.0-20231213012653-1006025d24f8
 	modernc.org/sqlite v1.64.0
@@ -27,7 +27,7 @@ require (
 	github.com/gorilla/securecookie v1.1.2 // indirect
 	github.com/jackc/pgpassfile v1.0.0 // indirect
 	github.com/jackc/pgservicefile v0.0.0-20240606120523-5a60cdf6a761 // indirect
-	github.com/jackc/puddle/v2 v2.2.3 // indirect
+	github.com/jackc/puddle/v2 v2.2.4 // indirect
 	github.com/mattn/go-isatty v0.0.24 // indirect
 	github.com/ncruces/go-strftime v1.1.0 // indirect
 	github.com/phpdave11/gofpdi v1.0.16 // indirect
